@@ -1,4 +1,4 @@
-import type { Sale, UserGoalData } from '../../types';
+import type { DatabaseGoalRecord, Goal, Sale, UserGoalData } from '../../types';
 import { stripAccents } from '../../lib/text';
 
 export type RankingOperation =
@@ -91,4 +91,27 @@ export function getRankingOperationTarget(
     default:
       return 0;
   }
+}
+
+/** Meta lida do banco (ou do cache local) no formato que o ranking usa. */
+export function parseGoalData(g: DatabaseGoalRecord | Goal): UserGoalData {
+  const targetTotal = g.target_total !== undefined ? Number(g.target_total) || 0 : 0;
+  const targetBuPresencial = g.target_bu_presencial != null ? Number(g.target_bu_presencial) || 0 : undefined;
+  const targetBuDigital = g.target_bu_digital != null ? Number(g.target_bu_digital) || 0 : undefined;
+  const hasBuTargets = targetBuPresencial !== undefined || targetBuDigital !== undefined;
+  const buGraduacaoTarget = (targetBuPresencial || 0) + (targetBuDigital || 0);
+  const legacyGraduacaoTarget = Number(g.target_graduacao) || (targetTotal > 0 ? targetTotal : 0);
+  const targetGraduacao = hasBuTargets && buGraduacaoTarget > 0 ? buGraduacaoTarget : legacyGraduacaoTarget;
+  const targetPos = Number(g.target_pos) || 0;
+  const targetTecnico = Number(g.target_tecnico) || 0;
+  const finalTotal = targetTotal > 0 ? targetTotal : targetGraduacao + targetPos + targetTecnico;
+
+  return {
+    target_bu_presencial: targetBuPresencial,
+    target_bu_digital: targetBuDigital,
+    target_graduacao: targetGraduacao,
+    target_pos: targetPos,
+    target_tecnico: targetTecnico,
+    target_total: finalTotal,
+  };
 }

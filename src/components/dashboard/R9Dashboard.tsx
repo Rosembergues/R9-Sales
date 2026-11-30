@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useSales } from '../../context/SalesContext';
-import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive } from 'lucide-react';
+import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn } from 'lucide-react';
 import { HomeDashboard } from './HomeDashboard';
 import { getTodayBrDate, getSaleDateBr } from '../../lib/salesMapper';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -18,6 +18,7 @@ const SalesSpreadsheetTable = lazy(() => import('../sales/SalesSpreadsheetTable'
 const DailyClosingView = lazy(() => import('../sales/DailyClosingView').then(m => ({ default: m.DailyClosingView })));
 const Planner = lazy(() => import('../../planner/components/Planner'));
 const PriceComparatorPage = lazy(() => import('../prices/PriceComparatorPage').then(m => ({ default: m.PriceComparatorPage })));
+const RelatorioSemanalPage = lazy(() => import('../tools/relatorioSemanal/RelatorioSemanalPage').then(m => ({ default: m.RelatorioSemanalPage })));
 const BomDiaGeneratorPage = lazy(() => import('../tools/BomDiaGeneratorPage').then(m => ({ default: m.BomDiaGeneratorPage })));
 const DesempenhoCursosPage = lazy(() => import('../tools/coordenacao/DesempenhoCursosPage').then(m => ({ default: m.DesempenhoCursosPage })));
 const NewSaleModal = lazy(() => import('../sales/NewSaleModal').then(m => ({ default: m.NewSaleModal })));
@@ -42,6 +43,7 @@ type DashboardTab =
   | 'comparador_precos'
   | 'mensagens'
   | 'ferramentas_bom_dia'
+  | 'ferramentas_relatorio_semanal'
   | 'ferramentas_coord_desempenho'
   | 'ferramentas_coord_planilhas'
   | 'equipe'
@@ -66,6 +68,7 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
     '/ferramentas/comparador-precos': { tab: 'comparador_precos', plannerSection: 'calendar' },
     '/ferramentas/mensagens': { tab: 'mensagens', plannerSection: 'calendar' },
     '/ferramentas/bom-dia': { tab: 'ferramentas_bom_dia', plannerSection: 'calendar' },
+    '/ferramentas/relatorio-semanal': { tab: 'ferramentas_relatorio_semanal', plannerSection: 'calendar' },
     '/ferramentas/coordenacao/desempenho': { tab: 'ferramentas_coord_desempenho', plannerSection: 'calendar' },
     '/ferramentas/coordenacao/planilhas': { tab: 'ferramentas_coord_planilhas', plannerSection: 'calendar' },
     '/gestao/equipe': { tab: 'equipe', plannerSection: 'calendar' },
@@ -96,6 +99,7 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
     comparador_precos: '/ferramentas/comparador-precos',
     mensagens: '/ferramentas/mensagens',
     ferramentas_bom_dia: '/ferramentas/bom-dia',
+    ferramentas_relatorio_semanal: '/ferramentas/relatorio-semanal',
     ferramentas_coord_desempenho: '/ferramentas/coordenacao/desempenho',
     ferramentas_coord_planilhas: '/ferramentas/coordenacao/planilhas',
     equipe: '/gestao/equipe',
@@ -507,6 +511,18 @@ export const R9Dashboard: React.FC = () => {
                   <span className="whitespace-nowrap">Bom Dia Captação</span>
                 </button>
                 <button
+                  id="nav-ferramentas-relatorio-semanal"
+                  onClick={() => setActiveTab('ferramentas_relatorio_semanal')}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                    activeTab === 'ferramentas_relatorio_semanal'
+                      ? 'bg-blue-500/15 text-blue-300 font-semibold'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <FileChartColumn className="w-3.5 h-3.5 text-amber-300" />
+                  <span className="whitespace-nowrap">Relatório Semanal</span>
+                </button>
+                <button
                   id="nav-ferramentas-coord-desempenho"
                   onClick={() => setActiveTab('ferramentas_coord_desempenho')}
                   className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
@@ -781,6 +797,7 @@ export const R9Dashboard: React.FC = () => {
             )}
 
             {activeTab === 'ferramentas_bom_dia' && <BomDiaGeneratorPage />}
+            {activeTab === 'ferramentas_relatorio_semanal' && <RelatorioSemanalPage />}
             {activeTab === 'ferramentas_coord_desempenho' && <DesempenhoCursosPage />}
             {activeTab === 'ferramentas_coord_planilhas' && <PlanilhasPorCursoPage />}
 

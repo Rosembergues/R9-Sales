@@ -4,10 +4,10 @@ import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { LocalSyncEngine } from '../../lib/localCache';
 import { getRealSaleDate, normalizeRemoteSale } from '../../lib/salesMapper';
-import { Sale, Goal, DatabaseGoalRecord, UserGoalData } from '../../types';
+import { Sale, DatabaseGoalRecord, UserGoalData } from '../../types';
 import { ModalityMultiFilter } from './ModalityMultiFilter';
 import { RankingOperationSelector } from './RankingOperationSelector';
-import { getRankingOperationTarget, RANKING_OPERATION_OPTIONS, saleMatchesRankingOperation, type RankingOperation } from './rankingUtils';
+import { getRankingOperationTarget, parseGoalData, RANKING_OPERATION_OPTIONS, saleMatchesRankingOperation, type RankingOperation } from './rankingUtils';
 import { Trophy, Crown, Flame, RotateCw, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { toLocalIso } from '../../lib/dates';
 import type { RemoteSaleRow } from '../../types';
@@ -32,29 +32,6 @@ interface RankLeaderboardEntry {
   graduacao_count: number;
   pos_count: number;
   tecnico_count: number;
-}
-
-// Converte "dd/mm/aaaa", "aaaa-mm-dd" ou ISO em Date
-function parseGoalData(g: DatabaseGoalRecord | Goal): UserGoalData {
-  const targetTotal = g.target_total !== undefined ? Number(g.target_total) || 0 : 0;
-  const targetBuPresencial = g.target_bu_presencial != null ? Number(g.target_bu_presencial) || 0 : undefined;
-  const targetBuDigital = g.target_bu_digital != null ? Number(g.target_bu_digital) || 0 : undefined;
-  const hasBuTargets = targetBuPresencial !== undefined || targetBuDigital !== undefined;
-  const buGraduacaoTarget = (targetBuPresencial || 0) + (targetBuDigital || 0);
-  const legacyGraduacaoTarget = Number(g.target_graduacao) || (targetTotal > 0 ? targetTotal : 0);
-  const targetGraduacao = hasBuTargets && buGraduacaoTarget > 0 ? buGraduacaoTarget : legacyGraduacaoTarget;
-  const targetPos = Number(g.target_pos) || 0;
-  const targetTecnico = Number(g.target_tecnico) || 0;
-  const finalTotal = targetTotal > 0 ? targetTotal : targetGraduacao + targetPos + targetTecnico;
-
-  return {
-    target_bu_presencial: targetBuPresencial,
-    target_bu_digital: targetBuDigital,
-    target_graduacao: targetGraduacao,
-    target_pos: targetPos,
-    target_tecnico: targetTecnico,
-    target_total: finalTotal,
-  };
 }
 
 export type RankPeriod = 'semanal' | 'mensal';

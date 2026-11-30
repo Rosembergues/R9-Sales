@@ -1,6 +1,6 @@
 # R9 Hub
 
-Central da operação comercial do R9: lançamento e consulta de vendas, metas (importadas do Power BI e distribuídas por peso), desempenho e ranking da equipe, planejamento de tarefas, repositório de mensagens, comparador de preços da concorrência e ferramentas de relatório (Bom Dia Captação e Coordenação).
+Central da operação comercial do R9: lançamento e consulta de vendas, metas (importadas do Power BI e distribuídas por peso), desempenho e ranking da equipe, planejamento de tarefas, repositório de mensagens, comparador de preços da concorrência e ferramentas de relatório (Bom Dia Captação, Relatório Semanal e Coordenação).
 
 Feito com **React 19 + Vite + TypeScript + Tailwind CSS 4**, com banco, login e tempo real no **Supabase**. Publicado na **Vercel**.
 
@@ -61,7 +61,7 @@ src/
     prices/                Comparador de Preços
     messages/              Repositório de Mensagens
     auth/                  login, cadastro, aguardando autorização
-    tools/                 Ferramentas: Gerador Bom Dia Captação e Coordenação (coordenacao/)
+    tools/                 Ferramentas: Gerador Bom Dia Captação, Relatório Semanal (relatorioSemanal/) e Coordenação (coordenacao/)
     common/                peças usadas em várias telas (tela de erro, área de soltar arquivo)
   planner/                 Planejamento (calendário, rotina da semana, balanço, tags)
     components/planner/    dados (usePlannerData), ações (usePlannerActions) e blocos da tela
@@ -82,6 +82,7 @@ src/
     priceComparison*.ts    leitura e comparação da planilha da concorrência
     bomDiaParser.ts        leitura do PDF "Funil de Captação - Sava" (Bom Dia)
     powerBiNumber.ts       números como o Power BI escreve no PDF
+    relatorioSemanal/      Relatório Semanal: leitura dos PDFs (pdfPage, parsers), PowerPoint (pptxFill, pptxXml) e gráfico da curva
     coordenacao*.ts        regras e .zip dos relatórios da Coordenação
     readSheetRows.ts, simpleXlsx.ts   ler planilha/CSV e gerar .xlsx simples
     text.ts, download.ts   tirar acentos; baixar arquivo gerado no navegador
@@ -143,6 +144,7 @@ scripts/
 
 ### Ferramentas
 - **Gerador - Bom Dia Captação:** solte os PDFs "Funil de Captação - Sava" (BU Presencial e BU Digital); a BU e o período vêm do próprio PDF e a arte sai pronta em PNG. Se a linha M.FIN mudar de layout, a tela recusa o arquivo em vez de gerar número errado.
+- **Relatório Semanal:** solte os PDFs do Power BI — Funil de Captação - Sava, Ranking Unidades e Curva Funil de cada BU, e Cursos Técnicos — e baixe o PowerPoint "Resultados de Captação" preenchido (`RESULTADOS_DIARIOS_R9_dd.mm.pptx`). Tipo, BU e período saem do PDF (se o filtro da BU vier "Várias seleções", o nome do arquivo decide: PRES, SEMI ou DIG). Até 3 BUs/períodos; slide sem PDF sai do arquivo. Os números diários da "Curva da semana" e a curva acumulada são lidos das linhas do gráfico do PDF (não vêm como texto). O ícone de movimento do ranking não dá para ler, então é recalculado: posição pela % meta D-7 × posição atual. O Rank de boletos vem das vendas do site (mês da data da reunião, Graduação Total, mesmas regras do Ranking Mensal). O modelo fica em `src/assets/relatorio-semanal-modelo.pptx`: para mudar o visual, edite esse arquivo mantendo a ordem dos slides e os nomes das formas (Painel de Seleção do PowerPoint).
 - **Coordenação - Desempenho de Cursos x Meta:** lê a planilha de indicadores (3º grupo de colunas) e gera a imagem com os cursos e coordenadores. As metas de fechamento provisórias e o fator de crescimento ficam em `lib/coordenacao.ts`.
 - **Coordenação - Planilhas por Curso:** Classificados + Trancados/Abandono → um .zip com uma pasta por curso. CSV com `;` ou `,` é reconhecido sozinho. Os períodos aceitos (`PERIODOS_CLASSIFICADOS` em `lib/coordenacao.ts`) precisam ser atualizados a cada ciclo.
 - Tudo é processado no navegador; nenhum desses arquivos é enviado ao banco.
