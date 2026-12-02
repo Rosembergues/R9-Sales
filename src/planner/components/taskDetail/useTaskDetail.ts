@@ -76,7 +76,7 @@ export function useTaskDetail(props: OpenTaskDetailProps) {
       if (found) return found;
       return {
         id,
-        name: `Usuário ${index + 1}`,
+        name: 'Acesso removido',
         email: '',
         role: 'member' as UserRole,
         avatarColor: '#004691',

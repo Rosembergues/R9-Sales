@@ -20,6 +20,7 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 11 | `automacao-ranking-unidades.sql` | Caixa de entrada (`unit_ranking_inbox`) e tabela `unit_ranking_daily` com a posição do R9-Taquara e o total do mercado, gravados pela importação diária a partir do relatório "Ranking Unidades". Rode `automacao-funil-captacao.sql` antes (reaproveita o role de lá). |
 | 12 | `automacao-token-importacao.sql` | Acesso restrito da importação diária (script Python): tokens guardados só como hash e as funções `ingest_funil_captacao` / `ingest_unit_ranking`, que só gravam nas caixas de entrada. Substitui o uso da chave `service_role` no script. |
 | 13 | `separacao-metas-automacao.sql` | Separa os snapshots dos PDFs das metas manuais (`goal_daily_data`), abastece os quadros oficiais da Home e restaura os dados manuais de 26/11/2026 afetados pelo gatilho anterior. |
+| 14 | `equipe-remover-bloqueado.sql` | Ao bloquear ou excluir alguém, tira a pessoa de todas as tarefas do Planejamento (cadastro e execuções) e limpa quem já está bloqueado. Rode depois do passo 6. |
 
 `tarefas-modelo-limpeza.sql` foi uma limpeza única, depois da migração das tarefas antigas. Não precisa rodar num banco novo.
 

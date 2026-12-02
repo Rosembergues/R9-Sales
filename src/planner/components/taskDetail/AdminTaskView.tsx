@@ -296,6 +296,31 @@ export default function AdminTaskView({ st }: { st: TaskDetailState }) {
                   </button>
                 );
               })}
+
+              {/* Responsáveis que não estão mais na equipe (acesso bloqueado/excluído): só dá para tirar */}
+              {assigneeIds
+                .filter((id) => !teamMembers.some((m) => m.id === id))
+                .map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      const newAssignees = assigneeIds.filter((a) => a !== id);
+                      onUpdateTask({
+                        ...task,
+                        assignedTo: newAssignees[0] || null,
+                        assignedToIds: newAssignees,
+                      });
+                    }}
+                    title="Tirar da tarefa"
+                    className="w-full flex items-center justify-between p-2 rounded-lg text-left text-xs bg-rose-50 border border-rose-200 text-rose-800 hover:bg-rose-100 cursor-pointer"
+                  >
+                    <span className="font-semibold">Acesso removido (não está mais na equipe)</span>
+                    <span className="flex items-center gap-1 text-[11px] font-medium">
+                      <X className="w-3.5 h-3.5" /> Tirar
+                    </span>
+                  </button>
+                ))}
             </div>
           </div>
 
