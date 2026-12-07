@@ -1,0 +1,537 @@
+// ARQUIVO GERADO por scripts/build-bot.mjs a partir de server/whatsappWebhook.ts. Não edite.
+
+// server/whatsappWebhook.ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// src/lib/supabaseConfig.ts
+var DEFAULT_SUPABASE_URL = "https://wqdrybpjfvuzrnozomxa.supabase.co";
+var DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxZHJ5YnBqZnZ1enJub3pvbXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNTEzMDEsImV4cCI6MjEwMzkyNzMwMX0.MEIL2IfMECBU-Fy5MRxp9XlMhElJU_rOpuH3K36MGTo";
+var cleanUrl = (url) => url.trim().replace(/\/rest\/v1\/?$/i, "").replace(/\/auth\/v1\/?$/i, "").replace(/\/+$/, "");
+
+// src/lib/text.ts
+var stripAccents = (value) => String(value ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "");
+
+// src/lib/coursePrices.ts
+var INGRESS_TYPES = [
+  { key: "VEST", column: "OFERTA VEST", label: "Vestibular" },
+  { key: "MSV", column: "OFERTA MSV", label: "Segunda gradua\xE7\xE3o" },
+  { key: "TE", column: "OFERTA TE", label: "Transfer\xEAncia externa" },
+  { key: "REAB", column: "OFERTA REAB", label: "Reabertura" }
+];
+var ingressLabel = (key) => INGRESS_TYPES.find((t) => t.key === key)?.label ?? key;
+var normalize = (value) => stripAccents(value).replace(/\s+/g, " ").trim().toUpperCase();
+var clean = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+var round2 = (n) => Math.round(n * 100) / 100;
+var termValue = (term, fullPrice) => term.kind === "value" ? term.value : round2(fullPrice * (1 - term.pct));
+var sortPt = (a, b) => a.localeCompare(b, "pt-BR");
+var uniqueSorted = (values) => Array.from(new Set(values)).sort(sortPt);
+var matchingOffers = (offers, sel) => offers.filter((o) => (!sel.course || o.courseName === sel.course) && (!sel.shift || o.shift === sel.shift) && (!sel.modality || o.modality === sel.modality) && (!sel.campus || o.campus === sel.campus) && (!sel.ingress || o.ingress === sel.ingress));
+var optionsFor = (offers, sel) => {
+  const byCourse = matchingOffers(offers, { course: sel.course });
+  const byShift = matchingOffers(byCourse, { shift: sel.shift });
+  const byModality = matchingOffers(byShift, { modality: sel.modality });
+  const byCampus = matchingOffers(byModality, { campus: sel.campus });
+  const ingressOrder = INGRESS_TYPES.map((t) => t.key);
+  return {
+    courses: uniqueSorted(offers.map((o) => o.courseName)),
+    shifts: sel.course ? uniqueSorted(byCourse.map((o) => o.shift)) : [],
+    modalities: sel.shift ? uniqueSorted(byShift.map((o) => o.modality)) : [],
+    campuses: sel.modality ? uniqueSorted(byModality.map((o) => o.campus)) : [],
+    ingresses: sel.campus ? ingressOrder.filter((k) => byCampus.some((o) => o.ingress === k)) : []
+  };
+};
+var normalizeSelection = (offers, sel) => {
+  const next = { course: sel.course };
+  const steps = [
+    ["shift", "shifts"],
+    ["modality", "modalities"],
+    ["campus", "campuses"]
+  ];
+  if (next.course && !offers.some((o) => o.courseName === next.course)) return {};
+  for (const [field, listName] of steps) {
+    const list = optionsFor(offers, next)[listName];
+    const wanted = sel[field];
+    if (wanted && list.includes(wanted)) next[field] = wanted;
+    else if (list.length === 1) next[field] = list[0];
+    else return next;
+  }
+  const ingresses = optionsFor(offers, next).ingresses;
+  if (sel.ingress && ingresses.includes(sel.ingress)) next.ingress = sel.ingress;
+  else if (ingresses.length) next.ingress = ingresses[0];
+  return next;
+};
+var findOffer = (offers, sel) => {
+  if (!sel.course || !sel.shift || !sel.modality || !sel.campus || !sel.ingress) return null;
+  return matchingOffers(offers, sel)[0] ?? null;
+};
+var searchCourses = (courses, query) => {
+  const words = normalize(query).split(" ").filter(Boolean);
+  if (!words.length) return courses;
+  return courses.filter((c) => {
+    const name = normalize(c);
+    return words.every((w) => name.includes(w));
+  });
+};
+var PARCELA_LEVE_ENTRY = 79;
+var PARCELA_LEVE_OPTIONS = [1, 2, 3];
+var durationMonths = (offer) => offer.durationSemesters && offer.durationSemesters > 0 ? Math.round(offer.durationSemesters * 6) : null;
+var parcelaLeveAvailable = (offer) => normalize(offer.courseName) !== "MEDICINA" && (durationMonths(offer) ?? 0) > 6 && offer.fullPrice > PARCELA_LEVE_ENTRY;
+var computeParcelaLeve = (fullPrice, totalMonths, months) => {
+  if (!(months > 0) || !(totalMonths > months) || !(fullPrice > PARCELA_LEVE_ENTRY)) return null;
+  const diluted = round2((fullPrice - PARCELA_LEVE_ENTRY) * months);
+  const installments = totalMonths - months;
+  return { months, entry: PARCELA_LEVE_ENTRY, diluted, installments, installment: round2(diluted / installments) };
+};
+var computeQuote = (offer, options = null) => {
+  const opts = options && "pct" in options ? { extra: options } : options ?? {};
+  const extra = opts.extra ?? null;
+  const baseFirst = offer.terms.first ? termValue(offer.terms.first, offer.fullPrice) : null;
+  const baseCt = offer.terms.ct ? termValue(offer.terms.ct, offer.fullPrice) : null;
+  const validExtra = extra && extra.pct > 0 && extra.pct < 1 ? extra : null;
+  const apply = (v) => v === null || !validExtra ? v : round2(v * (1 - validExtra.pct));
+  let firstSemester = baseFirst;
+  let continuous = baseCt;
+  if (validExtra) {
+    if (validExtra.scope === "all") {
+      firstSemester = apply(baseFirst);
+      continuous = apply(baseCt);
+    } else {
+      firstSemester = apply(baseFirst ?? baseCt);
+    }
+  }
+  if (firstSemester !== null && continuous !== null && Math.abs(firstSemester - continuous) < 5e-3) firstSemester = null;
+  const months = durationMonths(offer);
+  const parcelaLeve = opts.parcelaLeveMonths && months && parcelaLeveAvailable(offer) ? computeParcelaLeve(offer.fullPrice, months, opts.parcelaLeveMonths) : null;
+  const plus = (v) => v === null || !parcelaLeve ? v : round2(v + parcelaLeve.installment);
+  const firstAfter = parcelaLeve && parcelaLeve.months < 6 ? plus(firstSemester) : null;
+  return {
+    offer,
+    fullPrice: offer.fullPrice,
+    firstSemester,
+    continuous,
+    firstPayment: parcelaLeve ? parcelaLeve.entry : firstSemester ?? continuous,
+    base: { firstSemester: baseFirst, continuous: baseCt },
+    extra: validExtra,
+    parcelaLeve,
+    afterParcelaLeve: parcelaLeve ? { firstSemester: firstAfter, continuous: plus(continuous) } : null
+  };
+};
+var discountOf = (value, fullPrice) => value === null || fullPrice <= 0 ? null : Math.max(0, 1 - value / fullPrice);
+var formatBRL = (n) => n === null ? "\u2014" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+var formatPct = (fraction) => fraction === null ? "\u2014" : `${(fraction * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+var ACCENTED_WORDS = Object.fromEntries(
+  "administra\xE7\xE3o agron\xF4mica algor\xEDtmica an\xE1lise anima\xE7\xE3o aut\xF4nomos biol\xF3gicas cibern\xE9tica ci\xEAncia ci\xEAncias com\xE9rcio computa\xE7\xE3o comunica\xE7\xE3o cont\xE1beis contempor\xE2nea conte\xFAdo cosm\xE9tica econ\xF4micas educa\xE7\xE3o el\xE9trica energ\xE9tica est\xE9tica \xE9ticos farm\xE1cia f\xEDsica forma\xE7\xE3o gest\xE3o governan\xE7a gr\xE1fico hist\xF3ria humanos imobili\xE1rios informa\xE7\xE3o ingl\xEAs intelig\xEAncia investiga\xE7\xE3o jur\xEDdicos l\xEDngua log\xEDstica manh\xE3 matem\xE1tica mec\xE2nica media\xE7\xE3o m\xEDdias neg\xF3cios nutri\xE7\xE3o pedag\xF3gica per\xEDcia pol\xEDticas portu\xE1ria portuguesa produ\xE7\xE3o p\xFAblica qu\xEDmica rela\xE7\xF5es seguran\xE7a servi\xE7o servi\xE7os terap\xEAuticas tr\xE2nsito transi\xE7\xE3o tecn\xF3logo tecnologias tecnologia".split(" ").map((w) => [stripAccents(w).toLowerCase(), w])
+);
+var KEEP_UPPER = /* @__PURE__ */ new Set(["ia", "ti", "ead", "rj", "r9", "ux", "ui"]);
+var LOWER_WORDS = /* @__PURE__ */ new Set(["de", "da", "do", "das", "dos", "e", "em", "para", "a", "o", "com", "no", "na", "ao"]);
+var titleCase = (value) => value.toLowerCase().split(/(\s+|-|&|\/)/).map((w, i) => {
+  if (!w.trim() || /^(\s+|-|&|\/)$/.test(w)) return w;
+  if (KEEP_UPPER.has(w)) return w.toUpperCase();
+  if (i > 0 && LOWER_WORDS.has(w)) return w;
+  const word = ACCENTED_WORDS[stripAccents(w)] ?? w;
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}).join("");
+var DEFAULT_MESSAGE_TEMPLATE = `{saudacao} Tudo bem? \u{1F60A}
+
+Seguem os valores do curso que conversamos:
+
+\u{1F393} *{curso}* ({grau})
+\u{1F4CD} {unidade}
+\u{1F552} {modalidade} \xB7 {turno}
+\u23F3 Dura\xE7\xE3o: {duracao}
+
+\u{1F4B0} Mensalidade integral: ~{mensalidade_integral}~
+{condicao}
+{bolsa_extra}
+{parcela_leve}
+
+Ficou com alguma d\xFAvida? Posso garantir essa condi\xE7\xE3o para voc\xEA agora mesmo!`;
+var firstName = (name) => clean(name).split(" ")[0] ?? "";
+var messageVariables = (quote, ctx = {}) => {
+  const { offer, extra } = quote;
+  const name = clean(ctx.candidateName);
+  const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const nome = name ? name.split(" ").map((w) => cap(w.toLowerCase())).join(" ") : "";
+  const conditionLines = [];
+  const pl = quote.parcelaLeve;
+  const after = quote.afterParcelaLeve;
+  if (pl && after) {
+    conditionLines.push(pl.months === 1 ? `\u2705 1\xAA mensalidade: *${formatBRL(pl.entry)}*` : `\u2705 ${pl.months} primeiras mensalidades: *${formatBRL(pl.entry)}*/m\xEAs`);
+    if (after.firstSemester !== null) {
+      conditionLines.push(`\u2705 Demais meses do 1\xBA semestre: *${formatBRL(after.firstSemester)}*/m\xEAs`);
+      if (after.continuous !== null) conditionLines.push(`\u2705 Demais semestres: *${formatBRL(after.continuous)}*/m\xEAs`);
+    } else if (after.continuous !== null) {
+      conditionLines.push(`\u2705 Demais mensalidades: *${formatBRL(after.continuous)}*/m\xEAs`);
+    }
+  } else if (quote.firstSemester !== null) {
+    conditionLines.push(`\u2705 1\xBA semestre: *${formatBRL(quote.firstSemester)}*/m\xEAs`);
+    if (quote.continuous !== null) conditionLines.push(`\u2705 Demais semestres: *${formatBRL(quote.continuous)}*/m\xEAs`);
+  } else if (quote.continuous !== null) {
+    conditionLines.push(`\u2705 Com bolsa: *${formatBRL(quote.continuous)}*/m\xEAs`);
+  }
+  const extraLine = extra ? `\u{1F381} J\xE1 inclui ${extra.name.trim() || "bolsa extra"} de ${formatPct(extra.pct)}${extra.scope === "first" ? " no 1\xBA semestre" : ""}` : "";
+  const parcelaLeveLine = pl ? `\u{1F4A1} Parcela Leve ${pl.months}: a diferen\xE7a das ${pl.months === 1 ? "primeira mensalidade" : `${pl.months} primeiras mensalidades`} \xE9 dilu\xEDda em ${pl.installments} parcelas de ${formatBRL(pl.installment)}, j\xE1 somadas aos valores acima.` : "";
+  return {
+    saudacao: nome ? `Ol\xE1, ${firstName(nome)}!` : "Ol\xE1!",
+    nome,
+    curso: titleCase(offer.courseName),
+    grau: offer.degree ? titleCase(offer.degree) : "",
+    turno: titleCase(offer.shift),
+    modalidade: offer.modality === "EAD" ? "EAD" : titleCase(offer.modality),
+    unidade: titleCase(offer.campus),
+    ingresso: ingressLabel(offer.ingress),
+    duracao: offer.durationSemesters ? `${offer.durationSemesters} semestres` : "",
+    mensalidade_integral: formatBRL(quote.fullPrice),
+    valor_com_desconto: formatBRL(quote.firstPayment),
+    valor_1s: formatBRL(quote.firstSemester ?? quote.continuous),
+    valor_ct: formatBRL(quote.continuous),
+    desconto: formatPct(discountOf(quote.firstPayment, quote.fullPrice)),
+    condicao: conditionLines.join("\n"),
+    bolsa_extra: extraLine,
+    parcela_leve: parcelaLeveLine,
+    valor_parcela_leve: pl ? formatBRL(pl.installment) : "",
+    vendedor: clean(ctx.sellerName)
+  };
+};
+var renderTemplate = (template, vars) => {
+  const lines = template.replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  for (const line of lines) {
+    let hadVar = false;
+    const filled = line.replace(/\{([a-z0-9_]+)\}/gi, (whole, key) => {
+      const k = key.toLowerCase();
+      if (!(k in vars)) return whole;
+      hadVar = true;
+      return vars[k];
+    });
+    if (hadVar && !filled.trim()) continue;
+    out.push(filled.replace(/\s+$/, ""));
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+};
+var renderMessage = (template, quote, ctx = {}) => renderTemplate(template || DEFAULT_MESSAGE_TEMPLATE, messageVariables(quote, ctx));
+
+// src/lib/whatsappBot.ts
+var LIST_MAX = 10;
+var PAGE_SIZE = 9;
+var cut = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
+var normalize2 = (v) => stripAccents(v).replace(/\s+/g, " ").trim().toUpperCase();
+var tableTag = (table) => table.id.replace(/[^a-z0-9]/gi, "").slice(0, 8) || "x";
+var encodeState = (table, st) => {
+  const { offers } = table;
+  const idx = (list, v) => v === void 0 ? "-" : String(list.indexOf(v));
+  const o0 = optionsFor(offers, {});
+  const o1 = optionsFor(offers, { course: st.sel.course });
+  const o2 = optionsFor(offers, { course: st.sel.course, shift: st.sel.shift });
+  const o3 = optionsFor(offers, { course: st.sel.course, shift: st.sel.shift, modality: st.sel.modality });
+  return [
+    "s",
+    tableTag(table),
+    idx(o0.courses, st.sel.course),
+    idx(o1.shifts, st.sel.shift),
+    idx(o2.modalities, st.sel.modality),
+    idx(o3.campuses, st.sel.campus),
+    st.sel.ingress ?? "-",
+    st.pl < 0 ? "-" : String(st.pl)
+  ].join(":");
+};
+var decodeState = (table, id) => {
+  const p = id.split(":");
+  if (p.length !== 8 || p[0] !== "s" || p[1] !== tableTag(table)) return null;
+  const { offers } = table;
+  const pick = (list, raw) => {
+    if (raw === "-") return void 0;
+    const v = list[Number(raw)];
+    if (v === void 0) throw new Error("\xEDndice inv\xE1lido");
+    return v;
+  };
+  try {
+    const sel = {};
+    sel.course = pick(optionsFor(offers, {}).courses, p[2]);
+    sel.shift = pick(optionsFor(offers, { course: sel.course }).shifts, p[3]);
+    sel.modality = pick(optionsFor(offers, { ...sel }).modalities, p[4]);
+    sel.campus = pick(optionsFor(offers, { ...sel }).campuses, p[5]);
+    if (p[6] !== "-") {
+      if (!INGRESS_TYPES.some((t) => t.key === p[6])) return null;
+      sel.ingress = p[6];
+    }
+    const pl = p[7] === "-" ? -1 : Number(p[7]);
+    if (!Number.isInteger(pl) || pl < -1 || pl > 3) return null;
+    return { sel, pl };
+  } catch {
+    return null;
+  }
+};
+var WELCOME = "\u{1F44B} Ol\xE1! Eu sou o bot de pre\xE7os do *R9*.\n\nDigite o *nome do curso* (ou parte dele) e eu te passo os valores.\nEx.: _direito_, _adm_, _an\xE1lise de sistemas_";
+var NEW_QUERY_BUTTON = { id: "novo", title: "\u{1F504} Nova consulta" };
+var welcome = () => [{ kind: "text", body: WELCOME }];
+var courseList = (table, query, page) => {
+  const courses = optionsFor(table.offers, {}).courses;
+  const found = searchCourses(courses, query);
+  if (!found.length) {
+    return [{ kind: "text", body: `N\xE3o encontrei nenhum curso com "${cut(query, 40)}". \u{1F914}
+
+Tente s\xF3 uma parte do nome, por exemplo: _adm_, _direito_, _enfermagem_.` }];
+  }
+  if (found.length === 1) return nextStep(table, { sel: { course: found[0] }, pl: -1 });
+  const start = page * PAGE_SIZE;
+  const slice = found.slice(start, start + PAGE_SIZE);
+  const hasMore = found.length > start + PAGE_SIZE;
+  const rows = slice.map((course) => {
+    const title = titleCase(course);
+    return {
+      id: encodeState(table, { sel: { course }, pl: -1 }),
+      title: cut(title, 24),
+      description: title.length > 24 ? cut(title, 72) : void 0
+    };
+  });
+  if (hasMore) rows.push({ id: `p:${page + 1}:${cut(query, 150)}`, title: "Ver mais cursos \u27A1\uFE0F", description: `${found.length - start - PAGE_SIZE} curso(s) a mais` });
+  return [{
+    kind: "list",
+    body: `Encontrei *${found.length}* cursos com "${cut(query, 40)}". Qual deles?`,
+    button: "Escolher curso",
+    rows: rows.slice(0, LIST_MAX)
+  }];
+};
+var choice = (body, button, options) => {
+  if (options.length <= 3 && options.every((o) => !o.description && o.title.length <= 20)) {
+    return { kind: "buttons", body, buttons: options.map((o) => ({ id: o.id, title: cut(o.title, 20) })) };
+  }
+  return {
+    kind: "list",
+    body,
+    button,
+    rows: options.slice(0, LIST_MAX).map((o) => ({ id: o.id, title: cut(o.title, 24), description: o.description && cut(o.description, 72) }))
+  };
+};
+var header = (sel) => {
+  const parts = [
+    sel.course && `\u{1F393} *${titleCase(sel.course)}*`,
+    [sel.shift && titleCase(sel.shift), sel.modality && (sel.modality === "EAD" ? "EAD" : titleCase(sel.modality))].filter(Boolean).join(" \xB7 "),
+    sel.campus && `\u{1F4CD} ${titleCase(sel.campus)}`,
+    sel.ingress && `\u{1F6AA} ${ingressLabel(sel.ingress)}`
+  ].filter(Boolean);
+  return parts.join("\n");
+};
+var nextStep = (table, raw) => {
+  const { offers } = table;
+  const sel = normalizeSelection(offers, raw.sel);
+  if (!sel.course) return welcome();
+  const st = { sel, pl: raw.pl };
+  const opts = optionsFor(offers, sel);
+  const top = header(sel);
+  const opt = (patch, title, description) => ({ id: encodeState(table, { sel: { ...sel, ...patch }, pl: -1 }), title, description });
+  if (!sel.shift) {
+    return [choice(`${top}
+
+Qual *turno*?`, "Escolher turno", opts.shifts.map((v) => opt({ shift: v }, titleCase(v))))];
+  }
+  if (!sel.modality) {
+    return [choice(
+      `${top}
+
+Qual *modalidade*?`,
+      "Escolher modalidade",
+      opts.modalities.map((v) => opt({ modality: v }, v === "EAD" ? "EAD" : titleCase(v)))
+    )];
+  }
+  if (!sel.campus) {
+    return [choice(`${top}
+
+Qual *unidade*?`, "Escolher unidade", opts.campuses.map((v) => opt({ campus: v }, titleCase(v))))];
+  }
+  if (raw.sel.ingress === void 0 && opts.ingresses.length > 1) {
+    return [choice(
+      `${header({ ...sel, ingress: void 0 })}
+
+Qual a *forma de ingresso*?`,
+      "Escolher ingresso",
+      opts.ingresses.map((k) => opt({ ingress: k }, ingressLabel(k)))
+    )];
+  }
+  const offer = findOffer(offers, sel);
+  if (!offer) return [{ kind: "text", body: "N\xE3o achei essa combina\xE7\xE3o na tabela. Digite o nome do curso para come\xE7ar de novo." }];
+  if (st.pl < 0 && parcelaLeveAvailable(offer)) {
+    const base = computeQuote(offer);
+    const rows = [0, ...PARCELA_LEVE_OPTIONS].map((n) => {
+      const q = computeQuote(offer, { parcelaLeveMonths: n });
+      const after = q.afterParcelaLeve?.firstSemester ?? q.afterParcelaLeve?.continuous;
+      return {
+        id: encodeState(table, { sel, pl: n }),
+        title: n === 0 ? "Sem Parcela Leve" : `Parcela Leve ${n}`,
+        description: n === 0 ? `${formatBRL(base.firstPayment)}/m\xEAs desde o in\xEDcio` : `${n}\xD7 R$ 79, depois ${formatBRL(after ?? null)}/m\xEAs`
+      };
+    });
+    return [{ kind: "list", body: `${header(sel)}
+
+Vai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: "Escolher", rows }];
+  }
+  return finalMessages(table, offer, { sel, pl: Math.max(0, st.pl) });
+};
+var finalMessages = (table, offer, st) => {
+  const quote = computeQuote(offer, { parcelaLeveMonths: st.pl });
+  const text = renderMessage(table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE, quote);
+  const buttons = [NEW_QUERY_BUTTON];
+  if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: "Mudar Parcela Leve" });
+  return [
+    { kind: "text", body: text },
+    { kind: "buttons", body: "\u261D\uFE0F Encaminhe a mensagem acima para o candidato (segure a mensagem \u2192 Encaminhar).", buttons }
+  ];
+};
+var GREETINGS = /* @__PURE__ */ new Set(["OI", "OLA", "OIE", "BOM DIA", "BOA TARDE", "BOA NOITE", "MENU", "INICIO", "AJUDA", "HELP", "COMECAR", "NOVO", "NOVA CONSULTA"]);
+function handleIncoming(input, table) {
+  if (!table || !table.offers.length) {
+    return [{ kind: "text", body: "A tabela de pre\xE7os ainda n\xE3o foi carregada. Tente de novo mais tarde. \u{1F64F}" }];
+  }
+  if (input.type === "other") return welcome();
+  if (input.type === "text") {
+    const text = input.text.trim();
+    const norm = normalize2(text).replace(/[!?.,]/g, "").trim();
+    if (!norm || GREETINGS.has(norm) || norm.length < 2) return welcome();
+    return courseList(table, text, 0);
+  }
+  const { id } = input;
+  if (id === NEW_QUERY_BUTTON.id) return welcome();
+  if (id.startsWith("p:")) {
+    const [, page, ...rest] = id.split(":");
+    return courseList(table, rest.join(":"), Math.max(0, Number(page) || 0));
+  }
+  const st = decodeState(table, id);
+  if (!st) {
+    return [{ kind: "text", body: "\u{1F504} A tabela de pre\xE7os foi atualizada. Digite o nome do curso para come\xE7ar de novo." }];
+  }
+  return nextStep(table, st);
+}
+
+// server/whatsappWebhook.ts
+var env = (name) => (process.env[name] || "").trim();
+var GRAPH_VERSION = () => env("WHATSAPP_GRAPH_VERSION") || "v23.0";
+var cache = null;
+var CACHE_MS = 6e4;
+async function loadTable() {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
+  const url = cleanUrl(env("SUPABASE_URL") || DEFAULT_SUPABASE_URL);
+  const key = env("SUPABASE_ANON_KEY") || DEFAULT_SUPABASE_ANON_KEY;
+  const res = await fetch(`${url}/rest/v1/rpc/bot_course_price_data`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: "{}"
+  });
+  if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  const table = data && data.id && Array.isArray(data.offers) ? { id: String(data.id), offers: data.offers, template: typeof data.template === "string" ? data.template : null } : null;
+  cache = { table, at: Date.now() };
+  return table;
+}
+function validSignature(rawBody, header2, appSecret) {
+  if (!header2 || !appSecret) return false;
+  const expected = `sha256=${createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex")}`;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(header2.trim());
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function extractMessages(payload) {
+  const out = [];
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      for (const m of change.value?.messages ?? []) {
+        let input = { type: "other" };
+        if (m.type === "text" && m.text?.body) input = { type: "text", text: m.text.body };
+        const replyId = m.interactive?.button_reply?.id || m.interactive?.list_reply?.id || m.button?.payload;
+        if (m.type === "interactive" && replyId) input = { type: "reply", id: replyId };
+        if (m.type === "button" && replyId) input = { type: "reply", id: replyId };
+        out.push({ from: m.from, id: m.id, input });
+      }
+    }
+  }
+  return out;
+}
+function toGraphMessage(to, m) {
+  const base = { messaging_product: "whatsapp", recipient_type: "individual", to };
+  if (m.kind === "text") return { ...base, type: "text", text: { body: m.body, preview_url: false } };
+  if (m.kind === "buttons") {
+    return {
+      ...base,
+      type: "interactive",
+      interactive: {
+        type: "button",
+        body: { text: m.body },
+        action: { buttons: m.buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) }
+      }
+    };
+  }
+  return {
+    ...base,
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: m.body },
+      action: {
+        button: m.button,
+        sections: [{ title: "Op\xE7\xF5es", rows: m.rows.map((r) => r.description ? r : { id: r.id, title: r.title }) }]
+      }
+    }
+  };
+}
+async function send(to, messages) {
+  const url = `https://graph.facebook.com/${GRAPH_VERSION()}/${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`;
+  for (const m of messages) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env("WHATSAPP_TOKEN")}`, "Content-Type": "application/json" },
+      body: JSON.stringify(toGraphMessage(to, m))
+    });
+    if (!res.ok) console.error("[whatsapp] falha ao enviar", res.status, await res.text());
+  }
+}
+var seen = /* @__PURE__ */ new Set();
+function GET(request) {
+  const params = new URL(request.url).searchParams;
+  const verify = env("WHATSAPP_VERIFY_TOKEN");
+  if (params.get("hub.mode") === "subscribe" && verify && params.get("hub.verify_token") === verify) {
+    return new Response(params.get("hub.challenge") ?? "", { status: 200 });
+  }
+  return new Response("Forbidden", { status: 403 });
+}
+async function POST(request) {
+  const raw = await request.text();
+  const secret = env("WHATSAPP_APP_SECRET");
+  if (!secret) {
+    console.error("[whatsapp] WHATSAPP_APP_SECRET n\xE3o configurado");
+    return new Response("Not configured", { status: 500 });
+  }
+  if (!validSignature(raw, request.headers.get("x-hub-signature-256"), secret)) {
+    return new Response("Invalid signature", { status: 401 });
+  }
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return new Response("Bad JSON", { status: 400 });
+  }
+  const messages = extractMessages(payload).filter((m) => !seen.has(m.id));
+  if (!messages.length) return new Response("OK", { status: 200 });
+  let table = null;
+  try {
+    table = await loadTable();
+  } catch (err) {
+    console.error("[whatsapp] n\xE3o consegui ler a tabela de pre\xE7os", err);
+  }
+  for (const m of messages) {
+    seen.add(m.id);
+    if (seen.size > 2e3) seen.clear();
+    try {
+      await send(m.from, handleIncoming(m.input, table));
+    } catch (err) {
+      console.error("[whatsapp] erro ao responder", m.from.slice(-4), err);
+    }
+  }
+  return new Response("OK", { status: 200 });
+}
+export {
+  GET,
+  POST,
+  extractMessages,
+  toGraphMessage,
+  validSignature
+};

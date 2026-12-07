@@ -23,6 +23,7 @@ Sem configuração, o app usa o projeto Supabase oficial. Para usar outro banco 
 | `npm test` | Roda os testes automáticos (`src/**/*.test.ts`). |
 | `npm run check` | Tipos + testes. Rode antes de publicar. |
 | `npm run test:py` | Testes do leitor de PDFs do Power BI (`scripts/test_*.py`, precisa de Python). |
+| `npm run bot:build` | Gera `api/whatsapp.js` (bot de WhatsApp) a partir de `server/whatsappWebhook.ts`. |
 | `npm run empacotar` | Gera o `app.zip` para publicar, **sem** `.env`, `node_modules`, `dist` e `__pycache__`. |
 
 ## Publicar
@@ -90,6 +91,8 @@ src/
     errors.ts              texto de erro
     dbTypes.ts             formato das linhas lidas do banco (tarefas, metas, comparador...)
 supabase/                  scripts do banco e a ordem de execução
+server/                    bot de WhatsApp (webhook); api/whatsapp.js é gerado dele (npm run bot:build)
+docs/                      guias (bot-whatsapp.md: como ligar o bot na Meta e na Vercel)
 scripts/
   run-tests.mjs            executor dos testes (usa o esbuild que já vem com o Vite)
   empacotar.mjs            gera o app.zip sem segredos
@@ -147,6 +150,7 @@ scripts/
 - Nome do candidato (opcional) e telefone entram no texto; **Enviar no WhatsApp** abre `wa.me/55…` com a mensagem e **Copiar** copia. O texto pode ser ajustado à mão antes de enviar.
 - Admin, em **Tabela e texto**: envia a planilha (lida no navegador, com resumo antes de publicar) e edita o modelo do texto com `{variáveis}` (lista em `TEMPLATE_VARIABLES`). Linha com variável vazia some. A data da última tabela aparece no topo.
 - A última tabela fica guardada no aparelho: a tela abre na hora, mesmo com sinal fraco. Rótulos das formas de ingresso e acentos dos nomes de curso ficam em `lib/coursePrices.ts` (`INGRESS_TYPES`, `ACCENTED_WORDS`).
+- **Bot de WhatsApp:** a mesma consulta por mensagem (API oficial da Meta, função da Vercel em `/api/whatsapp`). Como ligar: [docs/bot-whatsapp.md](docs/bot-whatsapp.md).
 - PWA: "Adicionar à tela inicial" abre direto na Consulta (`public/manifest.webmanifest`). No celular o menu lateral começa recolhido.
 
 ### Comparador de Preços

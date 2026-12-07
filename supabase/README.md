@@ -22,6 +22,7 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 13 | `separacao-metas-automacao.sql` | Separa os snapshots dos PDFs das metas manuais (`goal_daily_data`), abastece os quadros oficiais da Home e restaura os dados manuais de 26/11/2026 afetados pelo gatilho anterior. |
 | 14 | `equipe-remover-bloqueado.sql` | Ao bloquear ou excluir alguém, tira a pessoa de todas as tarefas do Planejamento (cadastro e execuções) e limpa quem já está bloqueado. Rode depois do passo 6. |
 | 15 | `consulta-precos-cursos.sql` | Consulta de Preços de Cursos: tabelas de preço enviadas (planilha TD já lida, em jsonb) e o modelo do texto para o candidato. Autenticados leem; só admin grava. Se `acesso-autorizacao.sql` já rodou, também aplica a trava de autorizados. |
+| 16 | `bot-whatsapp.sql` | Função `bot_course_price_data()` que entrega ao bot de WhatsApp só a tabela de preços ativa e o modelo do texto. Rode depois do passo 15. |
 
 `tarefas-modelo-limpeza.sql` foi uma limpeza única, depois da migração das tarefas antigas. Não precisa rodar num banco novo.
 

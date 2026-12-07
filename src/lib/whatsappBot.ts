@@ -1,0 +1,264 @@
+import {
+  DEFAULT_MESSAGE_TEMPLATE,
+  INGRESS_TYPES,
+  PARCELA_LEVE_OPTIONS,
+  type CourseOffer,
+  type IngressKey,
+  type Selection,
+  computeQuote,
+  findOffer,
+  formatBRL,
+  ingressLabel,
+  normalizeSelection,
+  optionsFor,
+  parcelaLeveAvailable,
+  renderMessage,
+  searchCourses,
+  titleCase,
+} from './coursePrices';
+import { stripAccents } from './text';
+
+/**
+ * Bot de WhatsApp da Consulta de Preços — conversa sem tela e sem banco.
+ *
+ * Não guarda estado: cada botão/item de lista leva no próprio ID tudo o que já foi escolhido
+ * ("s:<tabela>:<curso>:<turno>:<modalidade>:<unidade>:<ingresso>:<parcela leve>", com índices).
+ * Se a tabela de preços mudar no meio da conversa, o ID não confere e o bot pede para recomeçar.
+ *
+ * Limites do WhatsApp respeitados aqui: até 3 botões (título ≤ 20), lista com até 10 itens
+ * (título ≤ 24, descrição ≤ 72), corpo de mensagem interativa ≤ 1024 e texto ≤ 4096.
+ */
+
+export interface BotTable {
+  id: string;
+  offers: CourseOffer[];
+  /** Modelo do texto da equipe (course_price_settings); vazio = padrão. */
+  template?: string | null;
+}
+
+export type Incoming =
+  | { type: 'text'; text: string }
+  | { type: 'reply'; id: string }
+  | { type: 'other' };
+
+export type Outgoing =
+  | { kind: 'text'; body: string }
+  | { kind: 'buttons'; body: string; buttons: Array<{ id: string; title: string }> }
+  | { kind: 'list'; body: string; button: string; rows: Array<{ id: string; title: string; description?: string }> };
+
+const LIST_MAX = 10;
+const PAGE_SIZE = 9; // 9 cursos + "Ver mais"
+
+const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
+const normalize = (v: string) => stripAccents(v).replace(/\s+/g, ' ').trim().toUpperCase();
+
+const tableTag = (table: BotTable) => table.id.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'x';
+
+// ---------------------------------------------------------------------------
+// Estado no ID
+// ---------------------------------------------------------------------------
+
+interface State {
+  sel: Selection;
+  /** -1 = ainda não perguntado; 0 = sem; 1–3 = meses. */
+  pl: number;
+}
+
+const encodeState = (table: BotTable, st: State): string => {
+  const { offers } = table;
+  const idx = (list: string[], v?: string) => (v === undefined ? '-' : String(list.indexOf(v)));
+  const o0 = optionsFor(offers, {});
+  const o1 = optionsFor(offers, { course: st.sel.course });
+  const o2 = optionsFor(offers, { course: st.sel.course, shift: st.sel.shift });
+  const o3 = optionsFor(offers, { course: st.sel.course, shift: st.sel.shift, modality: st.sel.modality });
+  return [
+    's', tableTag(table),
+    idx(o0.courses, st.sel.course), idx(o1.shifts, st.sel.shift), idx(o2.modalities, st.sel.modality),
+    idx(o3.campuses, st.sel.campus), st.sel.ingress ?? '-', st.pl < 0 ? '-' : String(st.pl),
+  ].join(':');
+};
+
+/** Nulo quando o ID é de outra tabela ou não faz sentido. */
+const decodeState = (table: BotTable, id: string): State | null => {
+  const p = id.split(':');
+  if (p.length !== 8 || p[0] !== 's' || p[1] !== tableTag(table)) return null;
+  const { offers } = table;
+  const pick = (list: string[], raw: string) => {
+    if (raw === '-') return undefined;
+    const v = list[Number(raw)];
+    if (v === undefined) throw new Error('índice inválido');
+    return v;
+  };
+  try {
+    const sel: Selection = {};
+    sel.course = pick(optionsFor(offers, {}).courses, p[2]);
+    sel.shift = pick(optionsFor(offers, { course: sel.course }).shifts, p[3]);
+    sel.modality = pick(optionsFor(offers, { ...sel }).modalities, p[4]);
+    sel.campus = pick(optionsFor(offers, { ...sel }).campuses, p[5]);
+    if (p[6] !== '-') {
+      if (!INGRESS_TYPES.some(t => t.key === p[6])) return null;
+      sel.ingress = p[6] as IngressKey;
+    }
+    const pl = p[7] === '-' ? -1 : Number(p[7]);
+    if (!Number.isInteger(pl) || pl < -1 || pl > 3) return null;
+    return { sel, pl };
+  } catch {
+    return null;
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Mensagens
+// ---------------------------------------------------------------------------
+
+const WELCOME = '👋 Olá! Eu sou o bot de preços do *R9*.\n\nDigite o *nome do curso* (ou parte dele) e eu te passo os valores.\nEx.: _direito_, _adm_, _análise de sistemas_';
+
+const NEW_QUERY_BUTTON = { id: 'novo', title: '🔄 Nova consulta' };
+
+const welcome = (): Outgoing[] => [{ kind: 'text', body: WELCOME }];
+
+/** Lista de cursos para a busca, com paginação ("Ver mais"). */
+const courseList = (table: BotTable, query: string, page: number): Outgoing[] => {
+  const courses = optionsFor(table.offers, {}).courses;
+  const found = searchCourses(courses, query);
+  if (!found.length) {
+    return [{ kind: 'text', body: `Não encontrei nenhum curso com "${cut(query, 40)}". 🤔\n\nTente só uma parte do nome, por exemplo: _adm_, _direito_, _enfermagem_.` }];
+  }
+  if (found.length === 1) return nextStep(table, { sel: { course: found[0] }, pl: -1 });
+
+  const start = page * PAGE_SIZE;
+  const slice = found.slice(start, start + PAGE_SIZE);
+  const hasMore = found.length > start + PAGE_SIZE;
+  const rows = slice.map(course => {
+    const title = titleCase(course);
+    return {
+      id: encodeState(table, { sel: { course }, pl: -1 }),
+      title: cut(title, 24),
+      description: title.length > 24 ? cut(title, 72) : undefined,
+    };
+  });
+  // O texto da busca vai no ID para a próxima página (ID até 200 caracteres).
+  if (hasMore) rows.push({ id: `p:${page + 1}:${cut(query, 150)}`, title: 'Ver mais cursos ➡️', description: `${found.length - start - PAGE_SIZE} curso(s) a mais` });
+  return [{
+    kind: 'list',
+    body: `Encontrei *${found.length}* cursos com "${cut(query, 40)}". Qual deles?`,
+    button: 'Escolher curso',
+    rows: rows.slice(0, LIST_MAX),
+  }];
+};
+
+/** Botões (até 3) ou lista (até 10) para uma etapa. */
+const choice = (body: string, button: string, options: Array<{ id: string; title: string; description?: string }>): Outgoing => {
+  if (options.length <= 3 && options.every(o => !o.description && o.title.length <= 20)) {
+    return { kind: 'buttons', body, buttons: options.map(o => ({ id: o.id, title: cut(o.title, 20) })) };
+  }
+  return {
+    kind: 'list',
+    body,
+    button,
+    rows: options.slice(0, LIST_MAX).map(o => ({ id: o.id, title: cut(o.title, 24), description: o.description && cut(o.description, 72) })),
+  };
+};
+
+const header = (sel: Selection) => {
+  const parts = [
+    sel.course && `🎓 *${titleCase(sel.course)}*`,
+    [sel.shift && titleCase(sel.shift), sel.modality && (sel.modality === 'EAD' ? 'EAD' : titleCase(sel.modality))].filter(Boolean).join(' · '),
+    sel.campus && `📍 ${titleCase(sel.campus)}`,
+    sel.ingress && `🚪 ${ingressLabel(sel.ingress)}`,
+  ].filter(Boolean);
+  return parts.join('\n');
+};
+
+/** Pergunta o próximo item que falta (os que só têm uma opção já vêm marcados). */
+const nextStep = (table: BotTable, raw: State): Outgoing[] => {
+  const { offers } = table;
+  const sel = normalizeSelection(offers, raw.sel);
+  if (!sel.course) return welcome();
+  const st: State = { sel, pl: raw.pl };
+  const opts = optionsFor(offers, sel);
+  const top = header(sel);
+  const opt = (patch: Partial<Selection>, title: string, description?: string) =>
+    ({ id: encodeState(table, { sel: { ...sel, ...patch }, pl: -1 }), title, description });
+
+  if (!sel.shift) {
+    return [choice(`${top}\n\nQual *turno*?`, 'Escolher turno', opts.shifts.map(v => opt({ shift: v }, titleCase(v))))];
+  }
+  if (!sel.modality) {
+    return [choice(`${top}\n\nQual *modalidade*?`, 'Escolher modalidade',
+      opts.modalities.map(v => opt({ modality: v }, v === 'EAD' ? 'EAD' : titleCase(v))))];
+  }
+  if (!sel.campus) {
+    return [choice(`${top}\n\nQual *unidade*?`, 'Escolher unidade', opts.campuses.map(v => opt({ campus: v }, titleCase(v))))];
+  }
+  // Forma de ingresso: normalizeSelection começa em Vestibular; aqui o vendedor confirma.
+  if (raw.sel.ingress === undefined && opts.ingresses.length > 1) {
+    return [choice(`${header({ ...sel, ingress: undefined })}\n\nQual a *forma de ingresso*?`, 'Escolher ingresso',
+      opts.ingresses.map(k => opt({ ingress: k }, ingressLabel(k))))];
+  }
+
+  const offer = findOffer(offers, sel);
+  if (!offer) return [{ kind: 'text', body: 'Não achei essa combinação na tabela. Digite o nome do curso para começar de novo.' }];
+
+  if (st.pl < 0 && parcelaLeveAvailable(offer)) {
+    const base = computeQuote(offer);
+    const rows = [0, ...PARCELA_LEVE_OPTIONS].map(n => {
+      const q = computeQuote(offer, { parcelaLeveMonths: n });
+      const after = q.afterParcelaLeve?.firstSemester ?? q.afterParcelaLeve?.continuous;
+      return {
+        id: encodeState(table, { sel, pl: n }),
+        title: n === 0 ? 'Sem Parcela Leve' : `Parcela Leve ${n}`,
+        description: n === 0
+          ? `${formatBRL(base.firstPayment)}/mês desde o início`
+          : `${n}× R$ 79, depois ${formatBRL(after ?? null)}/mês`,
+      };
+    });
+    return [{ kind: 'list', body: `${header(sel)}\n\nVai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: 'Escolher', rows }];
+  }
+  return finalMessages(table, offer, { sel, pl: Math.max(0, st.pl) });
+};
+
+const finalMessages = (table: BotTable, offer: CourseOffer, st: State): Outgoing[] => {
+  const quote = computeQuote(offer, { parcelaLeveMonths: st.pl });
+  const text = renderMessage(table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE, quote);
+  const buttons = [NEW_QUERY_BUTTON];
+  if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: 'Mudar Parcela Leve' });
+  return [
+    { kind: 'text', body: text },
+    { kind: 'buttons', body: '☝️ Encaminhe a mensagem acima para o candidato (segure a mensagem → Encaminhar).', buttons },
+  ];
+};
+
+// ---------------------------------------------------------------------------
+// Entrada
+// ---------------------------------------------------------------------------
+
+const GREETINGS = new Set(['OI', 'OLA', 'OIE', 'BOM DIA', 'BOA TARDE', 'BOA NOITE', 'MENU', 'INICIO', 'AJUDA', 'HELP', 'COMECAR', 'NOVO', 'NOVA CONSULTA']);
+
+/** Resposta do bot para uma mensagem recebida. */
+export function handleIncoming(input: Incoming, table: BotTable | null): Outgoing[] {
+  if (!table || !table.offers.length) {
+    return [{ kind: 'text', body: 'A tabela de preços ainda não foi carregada. Tente de novo mais tarde. 🙏' }];
+  }
+  if (input.type === 'other') return welcome();
+
+  if (input.type === 'text') {
+    const text = input.text.trim();
+    const norm = normalize(text).replace(/[!?.,]/g, '').trim();
+    if (!norm || GREETINGS.has(norm) || norm.length < 2) return welcome();
+    return courseList(table, text, 0);
+  }
+
+  // Resposta de botão ou lista
+  const { id } = input;
+  if (id === NEW_QUERY_BUTTON.id) return welcome();
+  if (id.startsWith('p:')) {
+    const [, page, ...rest] = id.split(':');
+    return courseList(table, rest.join(':'), Math.max(0, Number(page) || 0));
+  }
+  const st = decodeState(table, id);
+  if (!st) {
+    return [{ kind: 'text', body: '🔄 A tabela de preços foi atualizada. Digite o nome do curso para começar de novo.' }];
+  }
+  return nextStep(table, st);
+}

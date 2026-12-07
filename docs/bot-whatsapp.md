@@ -1,0 +1,65 @@
+# Bot de WhatsApp — Consulta de Preços
+
+O vendedor manda o nome do curso para o número do bot e escolhe, por botões e listas, turno → modalidade → unidade → forma de ingresso → Parcela Leve. O bot responde com o texto pronto (o mesmo modelo da tela do R9 Hub) para encaminhar ao candidato.
+
+- Usa a **API oficial da Meta** (WhatsApp Cloud API). Sem servidor ligado: roda como função da Vercel no próprio site (`/api/whatsapp`).
+- Responde a **qualquer pessoa** que mandar mensagem para o número.
+- Lê a tabela de preços ativa e o modelo do texto do Supabase (cache de 1 minuto). Publicou tabela nova na tela? O bot passa a usar em até 1 minuto.
+- Não guarda conversa: cada botão carrega o que já foi escolhido. Se a tabela mudar no meio de uma conversa, o bot pede para recomeçar.
+
+## Arquivos
+
+| Arquivo | O que é |
+|---|---|
+| `src/lib/whatsappBot.ts` | A conversa (sem tela, testável): o que responder a cada mensagem. |
+| `server/whatsappWebhook.ts` | O webhook: confere a assinatura da Meta, lê a mensagem, busca a tabela, envia a resposta. |
+| `api/whatsapp.js` | **Gerado** a partir do anterior por `npm run bot:build` (o `npm run empacotar` já roda). Não edite. |
+| `supabase/bot-whatsapp.sql` | Função `bot_course_price_data()`: entrega ao bot só a tabela ativa e o modelo do texto. |
+
+## Como ligar (uma vez)
+
+### 1. Banco
+No Supabase (projeto `wqdrybpjfvuzrnozomxa`), rode `supabase/bot-whatsapp.sql` no SQL Editor.
+
+### 2. Site
+Publique o `app.zip` novo. Confira que `https://SEU-SITE/api/whatsapp` responde **Forbidden** (é o esperado sem os parâmetros da Meta).
+
+### 3. Meta (developers.facebook.com)
+1. **Criar app** → tipo *Empresa/Business* → ligue a um portfólio empresarial (business.facebook.com) da unidade.
+2. No app, adicione o produto **WhatsApp**. A Meta já dá um **número de teste**, que serve para testar com até 5 celulares cadastrados antes de ter o número real.
+3. **Número do bot:** em *WhatsApp → Configuração da API → Adicionar número de telefone*. Use um chip novo que **não** esteja no app WhatsApp. Ele recebe um código por SMS ou ligação. Nome de exibição sugerido: *R9 Preços* (a Meta aprova o nome).
+4. Anote o **ID do número de telefone** (Phone number ID), que aparece na mesma tela.
+5. **Token permanente:** em *Configurações do negócio → Usuários do sistema*, crie um usuário do sistema (Admin), dê acesso ao app e à conta do WhatsApp e gere um token **sem expiração** com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`. O token temporário da tela de teste expira em 24 h: não use em produção.
+6. **Chave secreta do app:** em *Configurações do app → Básico → Chave secreta do app*.
+
+### 4. Vercel (Settings → Environment Variables, ambiente Production)
+
+| Variável | Valor |
+|---|---|
+| `WHATSAPP_TOKEN` | token permanente do passo 3.5 |
+| `WHATSAPP_PHONE_NUMBER_ID` | ID do número do passo 3.4 |
+| `WHATSAPP_VERIFY_TOKEN` | um texto qualquer inventado por você (ex.: `r9-precos-2026`) |
+| `WHATSAPP_APP_SECRET` | chave secreta do passo 3.6 |
+| `WHATSAPP_GRAPH_VERSION` | opcional; padrão `v23.0` |
+
+Depois de salvar, faça **Redeploy** (as variáveis só valem em publicação nova).
+
+### 5. Webhook (de volta na Meta)
+*WhatsApp → Configuração → Webhook → Editar*:
+- **URL de retorno:** `https://SEU-SITE/api/whatsapp`
+- **Token de verificação:** o mesmo `WHATSAPP_VERIFY_TOKEN`
+- Clique em **Verificar e salvar** e depois **assine o campo `messages`**.
+
+### 6. Publicar o app da Meta
+Enquanto o app estiver em modo *Desenvolvimento*, só os números de teste funcionam. Para atender qualquer pessoa, mude para **Publicado/Live**. A Meta pede uma URL de política de privacidade. A verificação do negócio pode ser exigida para o nome de exibição e para limites maiores de conversa.
+
+### 7. Testar
+Mande **oi** para o número do bot → ele pede o curso. Mande **direito** → siga os botões.
+
+## Custos
+As conversas abertas pelo vendedor (ele manda mensagem primeiro e o bot responde em até 24 h) são de serviço. Confira na página de preços da Meta se há cobrança para o seu país e volume. O bot nunca começa conversa sozinho.
+
+## Problemas comuns
+- **Não responde nada:** veja os logs da função em Vercel → Logs (`[whatsapp] ...`). Erro 401 = `WHATSAPP_APP_SECRET` errado. Erro do Graph 190 = token inválido ou expirado.
+- **"A tabela de preços ainda não foi carregada":** rode `supabase/bot-whatsapp.sql` e confira que há tabela publicada na tela.
+- **Mudou a conversa?** Edite `src/lib/whatsappBot.ts`, rode `npm test` e `npm run empacotar`.

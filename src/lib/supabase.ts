@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL, cleanUrl } from './supabaseConfig';
 
 /**
  * Conexão única com o Supabase usada em todo o R9 Hub.
@@ -7,13 +8,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
  * Sem elas, usa o projeto oficial do R9 Hub. A chave "anon" é pública por natureza:
  * quem protege os dados são as regras de RLS do banco (pasta supabase/).
  */
-const DEFAULT_SUPABASE_URL = 'https://wqdrybpjfvuzrnozomxa.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndxZHJ5YnBqZnZ1enJub3pvbXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNTEzMDEsImV4cCI6MjEwMzkyNzMwMX0.MEIL2IfMECBU-Fy5MRxp9XlMhElJU_rOpuH3K36MGTo';
 
-/** Remove sufixos colados por engano na URL (/rest/v1, /auth/v1, barra final). */
-const cleanUrl = (url: string) =>
-  url.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/auth\/v1\/?$/i, '').replace(/\/+$/, '');
 
 const url = cleanUrl(import.meta.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL);
 const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY).trim();

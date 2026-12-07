@@ -1,0 +1,191 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { CourseOffer } from '../src/lib/coursePrices';
+import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL, cleanUrl } from '../src/lib/supabaseConfig';
+import { type BotTable, type Incoming, type Outgoing, handleIncoming } from '../src/lib/whatsappBot';
+
+/**
+ * Webhook do WhatsApp (API oficial da Meta / Cloud API) — vira api/whatsapp.js.
+ * Não edite api/whatsapp.js: ele é gerado a partir deste arquivo por `npm run bot:build`
+ * (que também roda no `npm run empacotar`).
+ *
+ * GET  /api/whatsapp → verificação do webhook pela Meta (hub.challenge).
+ * POST /api/whatsapp → mensagens recebidas; responde pelo Graph API.
+ *
+ * Variáveis de ambiente (Vercel → Settings → Environment Variables):
+ *   WHATSAPP_TOKEN            token permanente (usuário do sistema) com whatsapp_business_messaging
+ *   WHATSAPP_PHONE_NUMBER_ID  ID do número do bot (WhatsApp → Configuração da API)
+ *   WHATSAPP_VERIFY_TOKEN     texto qualquer, o mesmo digitado na configuração do webhook
+ *   WHATSAPP_APP_SECRET       Chave secreta do app (Configurações do app → Básico)
+ *   WHATSAPP_GRAPH_VERSION    opcional, ex.: v23.0
+ */
+
+const env = (name: string) => (process.env[name] || '').trim();
+const GRAPH_VERSION = () => env('WHATSAPP_GRAPH_VERSION') || 'v23.0';
+
+// ---------------------------------------------------------------------------
+// Tabela de preços (guardada por 1 minuto entre mensagens)
+// ---------------------------------------------------------------------------
+
+let cache: { table: BotTable | null; at: number } | null = null;
+const CACHE_MS = 60_000;
+
+async function loadTable(): Promise<BotTable | null> {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
+  const url = cleanUrl(env('SUPABASE_URL') || DEFAULT_SUPABASE_URL);
+  const key = env('SUPABASE_ANON_KEY') || DEFAULT_SUPABASE_ANON_KEY;
+  const res = await fetch(`${url}/rest/v1/rpc/bot_course_price_data`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
+  const data = (await res.json()) as { id?: string; offers?: CourseOffer[]; template?: string | null } | null;
+  const table = data && data.id && Array.isArray(data.offers)
+    ? { id: String(data.id), offers: data.offers, template: typeof data.template === 'string' ? data.template : null }
+    : null;
+  cache = { table, at: Date.now() };
+  return table;
+}
+
+// ---------------------------------------------------------------------------
+// Meta: assinatura, leitura e envio
+// ---------------------------------------------------------------------------
+
+/** Confere o cabeçalho X-Hub-Signature-256 (HMAC-SHA256 do corpo com a chave secreta do app). */
+export function validSignature(rawBody: string, header: string | null, appSecret: string): boolean {
+  if (!header || !appSecret) return false;
+  const expected = `sha256=${createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex')}`;
+  const a = Buffer.from(expected);
+  const b = Buffer.from(header.trim());
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+interface WaMessage {
+  from: string;
+  id: string;
+  type: string;
+  text?: { body?: string };
+  interactive?: { button_reply?: { id?: string }; list_reply?: { id?: string } };
+  button?: { payload?: string; text?: string };
+}
+
+interface WaPayload {
+  entry?: Array<{ changes?: Array<{ value?: { messages?: WaMessage[] } }> }>;
+}
+
+/** Mensagens recebidas no corpo do webhook (status de entrega e outros eventos são ignorados). */
+export function extractMessages(payload: WaPayload): Array<{ from: string; id: string; input: Incoming }> {
+  const out: Array<{ from: string; id: string; input: Incoming }> = [];
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      for (const m of change.value?.messages ?? []) {
+        let input: Incoming = { type: 'other' };
+        if (m.type === 'text' && m.text?.body) input = { type: 'text', text: m.text.body };
+        const replyId = m.interactive?.button_reply?.id || m.interactive?.list_reply?.id || m.button?.payload;
+        if (m.type === 'interactive' && replyId) input = { type: 'reply', id: replyId };
+        if (m.type === 'button' && replyId) input = { type: 'reply', id: replyId };
+        out.push({ from: m.from, id: m.id, input });
+      }
+    }
+  }
+  return out;
+}
+
+/** Mensagem do bot → corpo da chamada /messages do Graph API. */
+export function toGraphMessage(to: string, m: Outgoing) {
+  const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
+  if (m.kind === 'text') return { ...base, type: 'text', text: { body: m.body, preview_url: false } };
+  if (m.kind === 'buttons') {
+    return {
+      ...base,
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: m.body },
+        action: { buttons: m.buttons.map(b => ({ type: 'reply', reply: { id: b.id, title: b.title } })) },
+      },
+    };
+  }
+  return {
+    ...base,
+    type: 'interactive',
+    interactive: {
+      type: 'list',
+      body: { text: m.body },
+      action: {
+        button: m.button,
+        sections: [{ title: 'Opções', rows: m.rows.map(r => (r.description ? r : { id: r.id, title: r.title })) }],
+      },
+    },
+  };
+}
+
+async function send(to: string, messages: Outgoing[]) {
+  const url = `https://graph.facebook.com/${GRAPH_VERSION()}/${env('WHATSAPP_PHONE_NUMBER_ID')}/messages`;
+  // Em ordem: o texto para encaminhar precisa chegar antes dos botões.
+  for (const m of messages) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env('WHATSAPP_TOKEN')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(toGraphMessage(to, m)),
+    });
+    if (!res.ok) console.error('[whatsapp] falha ao enviar', res.status, await res.text());
+  }
+}
+
+// Mensagens já respondidas (a Meta reenvia se a resposta demorar). Vale enquanto a função estiver "quente".
+const seen = new Set<string>();
+
+// ---------------------------------------------------------------------------
+// Rotas
+// ---------------------------------------------------------------------------
+
+export function GET(request: Request): Response {
+  const params = new URL(request.url).searchParams;
+  const verify = env('WHATSAPP_VERIFY_TOKEN');
+  if (params.get('hub.mode') === 'subscribe' && verify && params.get('hub.verify_token') === verify) {
+    return new Response(params.get('hub.challenge') ?? '', { status: 200 });
+  }
+  return new Response('Forbidden', { status: 403 });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const raw = await request.text();
+  const secret = env('WHATSAPP_APP_SECRET');
+  if (!secret) {
+    console.error('[whatsapp] WHATSAPP_APP_SECRET não configurado');
+    return new Response('Not configured', { status: 500 });
+  }
+  if (!validSignature(raw, request.headers.get('x-hub-signature-256'), secret)) {
+    return new Response('Invalid signature', { status: 401 });
+  }
+
+  let payload: WaPayload;
+  try {
+    payload = JSON.parse(raw) as WaPayload;
+  } catch {
+    return new Response('Bad JSON', { status: 400 });
+  }
+
+  const messages = extractMessages(payload).filter(m => !seen.has(m.id));
+  if (!messages.length) return new Response('OK', { status: 200 });
+
+  let table: BotTable | null = null;
+  try {
+    table = await loadTable();
+  } catch (err) {
+    console.error('[whatsapp] não consegui ler a tabela de preços', err);
+  }
+
+  for (const m of messages) {
+    seen.add(m.id);
+    if (seen.size > 2000) seen.clear();
+    try {
+      await send(m.from, handleIncoming(m.input, table));
+    } catch (err) {
+      console.error('[whatsapp] erro ao responder', m.from.slice(-4), err);
+    }
+  }
+  // Sempre 200 para a Meta não reenviar o que já foi tratado.
+  return new Response('OK', { status: 200 });
+}
