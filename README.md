@@ -58,7 +58,7 @@ src/
     performance/           Desempenho e Analytics
     ranking/               Ranking semanal/mensal
     admin/                 Gerenciar Equipe, Gerenciar Metas (goalManagement/), Importar Metas (goalImport/)
-    prices/                Comparador de Preços
+    prices/                Comparador de Preços; consulta/ = Consulta de Preços de Cursos (vendedores)
     messages/              Repositório de Mensagens
     auth/                  login, cadastro, aguardando autorização
     tools/                 Ferramentas: Gerador Bom Dia Captação, Relatório Semanal (relatorioSemanal/) e Coordenação (coordenacao/)
@@ -80,6 +80,7 @@ src/
     goalWeights.ts         distribuição das metas por peso
     goalProgress.ts, performance.ts, saleCycle.ts   cálculos de metas, desempenho e ciclo
     priceComparison*.ts    leitura e comparação da planilha da concorrência
+    coursePrices*.ts       Consulta de Preços: leitura da planilha TD, valores, texto e link do WhatsApp (sem tela, para o futuro bot)
     bomDiaParser.ts        leitura do PDF "Funil de Captação - Sava" (Bom Dia)
     powerBiNumber.ts       números como o Power BI escreve no PDF
     relatorioSemanal/      Relatório Semanal: leitura dos PDFs (pdfPage, parsers), PowerPoint (pptxFill, pptxXml) e gráfico da curva
@@ -93,6 +94,7 @@ scripts/
   run-tests.mjs            executor dos testes (usa o esbuild que já vem com o Vite)
   empacotar.mjs            gera o app.zip sem segredos
   run_daily_import.py      importação diária dos PDFs do Power BI (ver "Importação diária" abaixo)
+  baixar_outlook.py        baixa do Outlook os PDFs do dia (1º passo da importação; --listar só mostra)
   parse_bi_pdf.py          leitura dos PDFs (Funil de Captação e Ranking Unidades)
   supabase_writer.py       gravação no Supabase
   conferir_pdfs.py         confere o parsing de uma pasta de PDFs sem gravar nada
@@ -137,6 +139,15 @@ scripts/
 - Todos criam tarefas (inclusive para colegas), com repetição e formulário; só quem criou ou um admin altera. Os responsáveis concluem e preenchem o formulário.
 - Menu: Calendário (com a Fila de tarefas sem data), Minhas tarefas, Rotina da semana, Balanço da semana e Tags (admin).
 
+### Consulta de Preços de Cursos
+- Em **Ferramentas → Consulta de Preços** (`/ferramentas/consulta-precos`), feita para o celular: o vendedor busca o curso e toca em Turno → Modalidade → Unidade → Forma de ingresso. Só aparecem combinações que existem; opção única é marcada sozinha e o ingresso começa em Vestibular.
+- Valores da planilha TD: `MENSALIDADE INTEGRAL` e as colunas `OFERTA VEST/MSV/TE/REAB`. "169 CT" = R$ 169/mês; "179 1°S + 219 CT" = R$ 179 no 1º semestre e R$ 219 depois; "60% CT" = 60% sobre a integral. Curso repetido com código antigo (`COD_CURSO_ALTERADO = SIM`) só completa ingressos que o código atual não tem.
+- **Possui bolsa extra?** abre % e nome da bolsa (vem preenchido com a `BOLSA NEGOCIACAO` da planilha) e aplica sobre o valor da oferta, no 1º semestre ou no curso todo.
+- Nome do candidato (opcional) e telefone entram no texto; **Enviar no WhatsApp** abre `wa.me/55…` com a mensagem e **Copiar** copia. O texto pode ser ajustado à mão antes de enviar.
+- Admin, em **Tabela e texto**: envia a planilha (lida no navegador, com resumo antes de publicar) e edita o modelo do texto com `{variáveis}` (lista em `TEMPLATE_VARIABLES`). Linha com variável vazia some. A data da última tabela aparece no topo.
+- A última tabela fica guardada no aparelho: a tela abre na hora, mesmo com sinal fraco. Rótulos das formas de ingresso e acentos dos nomes de curso ficam em `lib/coursePrices.ts` (`INGRESS_TYPES`, `ACCENTED_WORDS`).
+- PWA: "Adicionar à tela inicial" abre direto na Consulta (`public/manifest.webmanifest`). No celular o menu lateral começa recolhido.
+
 ### Comparador de Preços
 - Importa a planilha da Análise da Concorrência (aba com "NOME DO CURSO"), recalculando as fórmulas que vêm sem valor. Bolsa composta (`65% 1ºS + 60% CT`) compara pelo 1º semestre.
 - **Ofensa:** concorrente X% ou mais abaixo do nosso preço (padrão 8%, ajustável). Cada envio fica no histórico; reenviar na mesma semana substitui.
@@ -150,7 +161,7 @@ scripts/
 - Tudo é processado no navegador; nenhum desses arquivos é enviado ao banco.
 
 ### Importação diária (Power BI → Supabase)
-Um script Python roda todo dia pelo Agendador de Tarefas do Windows: lê os PDFs do Power BI salvos numa pasta, grava no Supabase e move cada PDF para `processados/` ou `erros/` (nome repetido ganha `_2`, `_3`...).
+Um script Python roda todo dia pelo Agendador de Tarefas do Windows: primeiro baixa do Outlook clássico (pasta de e-mail `Relatórios BI`) os PDFs que chegaram no dia, com o assunto do e-mail como nome (`baixar_outlook.py`; se o Outlook falhar, segue com o que já estiver na pasta), depois lê os PDFs da pasta, grava no Supabase e move cada PDF para `processados/` ou `erros/` (nome repetido ganha `_2`, `_3`...).
 
 1. `pip install -r scripts/requirements-bi-import.txt`
 2. Rode `supabase/automacao-token-importacao.sql` no Supabase e depois `python scripts/gerar_token_importacao.py` (cole a linha no `scripts/.env` e rode o INSERT que ele mostra).

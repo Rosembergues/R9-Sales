@@ -32,6 +32,14 @@ class ToNumber(unittest.TestCase):
     def test_formatos(self):
         self.assertEqual(_to_number("1.234"), 1234)
         self.assertEqual(_to_number("12,5"), 12.5)
+        # Ranking sai em en-US: virgula de milhar, ponto decimal.
+        self.assertEqual(_to_number("1,349"), 1349)
+        self.assertEqual(_to_number("12,345,678"), 12345678)
+        self.assertEqual(_to_number("112.0"), 112.0)
+        self.assertEqual(_to_number("1,234.5"), 1234.5)
+        self.assertEqual(_to_number("1.234,5"), 1234.5)
+        self.assertEqual(_to_number("0,125"), 0.125)
+        self.assertEqual(_to_number("358"), 358)
         self.assertEqual(_to_number("(Blank)"), 0)
         self.assertIsNone(_to_number(""))
         self.assertIsNone(_to_number("abc"))
@@ -96,6 +104,15 @@ class Ranking(unittest.TestCase):
         self.assertEqual((r.our_rank, r.our_aa, r.our_real, r.our_meta), (7, 1000, 950, 1200))
         self.assertEqual((r.market_aa, r.market_real, r.market_meta), (50000, 48000, 60000))
         self.assertEqual(r.avisos, [])
+
+    def test_formato_en_us_do_power_bi(self):
+        # Linhas reais do relatorio de 07/12/2026 (virgula de milhar).
+        texto = (f"Ranking Unidades\nAll{I} 2027.1{I} BU PRESENCIAL{I}\n"
+                 " R9 - TAQUARA 4 125 98 140 42 358 112.0% 32.9% 39.1% 6.1\n"
+                 "Total 1,205 980 1,349 369 2,688 112.0% 45.9% 50.2% 4.3\n")
+        r = parse_ranking_unidades_text(texto, "x.pdf")
+        self.assertEqual((r.our_rank, r.our_aa, r.our_real, r.our_meta), (4, 125, 140, 358))
+        self.assertEqual((r.market_aa, r.market_real, r.market_meta), (1205, 1349, 2688))
 
     def test_sem_nossa_unidade_avisa(self):
         r = parse_ranking_unidades_text(ranking("BU DIGITAL", com_nossa_linha=False), "x.pdf")

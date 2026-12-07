@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../../../context/AuthContext';
+import {
+  DEFAULT_MESSAGE_TEMPLATE,
+  type BonusScope,
+  type ExtraBonus,
+  type ParsedCoursePriceSheet,
+  type Selection,
+  computeQuote,
+  findOffer,
+  normalizeBrPhone,
+  normalizeSelection,
+  optionsFor,
+  renderMessage,
+  whatsappLink,
+} from '../../../lib/coursePrices';
+import {
+  type StoredCoursePriceTable,
+  cachedCoursePriceTable,
+  cachedMessageTemplate,
+  describeCoursePriceError,
+  loadActiveCoursePriceTable,
+  loadMessageTemplate,
+  readCoursePriceFile,
+  saveCoursePriceTable,
+  saveMessageTemplate,
+} from '../../../lib/coursePricesService';
+import { errorText } from '../../../lib/errors';
+
+/** Estado e ações da Consulta de Preços. Os blocos da tela recebem o resultado como `st`. */
+export function useCoursePriceLookup() {
+  const { currentUser } = useAuth();
+
+  // Tabela e modelo: abre com o que está no navegador e confere no servidor.
+  const [table, setTable] = useState<StoredCoursePriceTable | null>(() => cachedCoursePriceTable());
+  const [template, setTemplate] = useState<string>(() => cachedMessageTemplate() || DEFAULT_MESSAGE_TEMPLATE);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [t, tpl] = await Promise.all([loadActiveCoursePriceTable(), loadMessageTemplate()]);
+      setTable(t);
+      setTemplate(tpl);
+    } catch (e) {
+      setLoadError(describeCoursePriceError(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const offers = useMemo(() => table?.offers ?? [], [table]);
+
+  // Seleção (selects encadeados)
+  const [selection, setSelectionRaw] = useState<Selection>({});
+  const setSelection = useCallback((patch: Partial<Selection>) => {
+    setSelectionRaw(prev => normalizeSelection(offers, { ...prev, ...patch }));
+  }, [offers]);
+  const clearSelection = useCallback(() => setSelectionRaw({}), []);
+
+  // Tabela nova pode não ter o curso escolhido: reajusta.
+  useEffect(() => {
+    setSelectionRaw(prev => (prev.course ? normalizeSelection(offers, prev) : prev));
+  }, [offers]);
+
+  const options = useMemo(() => optionsFor(offers, selection), [offers, selection]);
+  const offer = useMemo(() => findOffer(offers, selection), [offers, selection]);
+
+  // Bolsa extra: "Possui bolsa extra?" → % e nome. Começa com a sugestão da planilha.
+  const [extraEnabled, setExtraEnabled] = useState(false);
+  const [extraPct, setExtraPct] = useState('');
+  const [extraName, setExtraName] = useState('');
+  const [extraScope, setExtraScope] = useState<BonusScope>('first');
+
+  const toggleExtra = (enabled: boolean) => {
+    setExtraEnabled(enabled);
+    if (enabled && !extraPct && offer?.negotiation) {
+      setExtraPct(String(Math.round(offer.negotiation.pct * 10000) / 100).replace('.', ','));
+      setExtraScope(offer.negotiation.scope);
+    }
+  };
+
+  const extraPctNumber = Number(extraPct.replace(',', '.'));
+  const extraValid = extraEnabled && Number.isFinite(extraPctNumber) && extraPctNumber > 0 && extraPctNumber < 100;
+  const quote = useMemo(() => {
+    if (!offer) return null;
+    const extra: ExtraBonus | null = extraValid ? { pct: extraPctNumber / 100, name: extraName, scope: extraScope } : null;
+    return computeQuote(offer, extra);
+  }, [offer, extraValid, extraPctNumber, extraName, extraScope]);
+
+  // Mensagem
+  const [candidateName, setCandidateName] = useState('');
+  const [phone, setPhone] = useState('');
+  const generatedMessage = useMemo(
+    () => (quote ? renderMessage(template, quote, { candidateName, sellerName: currentUser?.name }) : ''),
+    [quote, template, candidateName, currentUser?.name],
+  );
+  // O vendedor pode ajustar o texto à mão; qualquer mudança nas escolhas refaz o texto.
+  const [editedMessage, setEditedMessage] = useState<string | null>(null);
+  useEffect(() => { setEditedMessage(null); }, [generatedMessage]);
+  const message = editedMessage ?? generatedMessage;
+
+  const phoneDigits = normalizeBrPhone(phone);
+  const phoneInvalid = phone.trim() !== '' && !phoneDigits;
+  const whatsappUrl = message ? whatsappLink(phone, message) : '';
+
+  const [copied, setCopied] = useState(false);
+  const copyMessage = async () => {
+    if (!message) return;
+    try {
+      await navigator.clipboard.writeText(message);
+    } catch {
+      // Navegador sem permissão de área de transferência: cópia pelo jeito antigo.
+      const ta = document.createElement('textarea');
+      ta.value = message;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  // Atualização da tabela (admin)
+  const [parsed, setParsed] = useState<ParsedCoursePriceSheet | null>(null);
+  const [parsing, setParsing] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+
+  const readFile = async (file: File) => {
+    setImportError(null);
+    setImportSuccess(null);
+    setParsed(null);
+    setParsing(true);
+    try {
+      setParsed(await readCoursePriceFile(file));
+    } catch (e) {
+      setImportError(errorText(e, 'Não consegui ler a planilha.'));
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const publish = async () => {
+    if (!parsed || parsed.errors.length || !parsed.offers.length) return;
+    setPublishing(true);
+    setImportError(null);
+    try {
+      const saved = await saveCoursePriceTable(parsed, { id: currentUser?.id, name: currentUser?.name });
+      setTable(saved);
+      setParsed(null);
+      setImportSuccess(`Tabela publicada: ${saved.offer_count} ofertas de ${saved.source_rows} linhas.`);
+    } catch (e) {
+      setImportError(describeCoursePriceError(e));
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const discardParsed = () => setParsed(null);
+
+  // Modelo do texto (admin)
+  const [templateDraft, setTemplateDraft] = useState<string | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateMessage, setTemplateMessage] = useState<string | null>(null);
+  const startEditTemplate = () => { setTemplateDraft(template); setTemplateMessage(null); };
+  const cancelEditTemplate = () => setTemplateDraft(null);
+  const commitTemplate = async () => {
+    if (templateDraft === null) return;
+    setSavingTemplate(true);
+    setTemplateMessage(null);
+    try {
+      const value = templateDraft.trim() ? templateDraft : DEFAULT_MESSAGE_TEMPLATE;
+      await saveMessageTemplate(value, currentUser?.id);
+      setTemplate(value);
+      setTemplateDraft(null);
+      setTemplateMessage('Modelo salvo para toda a equipe.');
+    } catch (e) {
+      setTemplateMessage(describeCoursePriceError(e));
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  return {
+    // dados
+    table, loading, loadError, refresh, offers,
+    // seleção
+    selection, setSelection, clearSelection, options, offer, quote,
+    // bolsa extra
+    extraEnabled, toggleExtra, extraPct, setExtraPct, extraName, setExtraName, extraScope, setExtraScope,
+    extraInvalid: extraEnabled && extraPct.trim() !== '' && !extraValid,
+    // mensagem
+    candidateName, setCandidateName, phone, setPhone, phoneInvalid, phoneDigits,
+    message, setEditedMessage, messageEdited: editedMessage !== null, resetMessage: () => setEditedMessage(null),
+    whatsappUrl, copyMessage, copied,
+    // atualização (admin)
+    parsed, parsing, publishing, importError, importSuccess, readFile, publish, discardParsed,
+    // modelo (admin)
+    template, templateDraft, setTemplateDraft, startEditTemplate, cancelEditTemplate, commitTemplate,
+    savingTemplate, templateMessage,
+  };
+}
+
+export type CoursePriceLookupState = ReturnType<typeof useCoursePriceLookup>;

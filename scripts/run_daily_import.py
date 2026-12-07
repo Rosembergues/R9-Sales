@@ -1,6 +1,7 @@
-"""Roda todo dia (via Agendador de Tarefas do Windows): le os PDFs que
-caem numa pasta, extrai os numeros, grava no Supabase e arquiva o que ja
-foi processado (subpastas "processados" e "erros").
+"""Roda todo dia (via Agendador de Tarefas do Windows): baixa do Outlook os
+PDFs do Power BI que chegaram hoje (baixar_outlook.py), le os PDFs da pasta,
+extrai os numeros, grava no Supabase e arquiva o que ja foi processado
+(subpastas "processados" e "erros").
 
 Uso:
     python run_daily_import.py
@@ -82,7 +83,22 @@ def arquivar(pdf_path: Path, pasta: Path, hoje: str) -> None:
         print(f"  AVISO       nao consegui mover {pdf_path.name} para {pasta.name}: {exc}")
 
 
+#: Relatorios ignorados pelo nome do arquivo (o assunto do e-mail). O PDF nao
+#: diz de qual e: "Funil Sava - BU PRES 27.1" e "Funil Sava - Met. Pres" caem
+#: os dois em graduacao_presencial, o banco guarda um por dia, e a fonte certa
+#: e o "Met. Pres". Comparacao sem maiusculas, pelo comeco do nome.
+IGNORAR_POR_NOME = ("funil sava - bu pres",)
+
+
+def ignorado_por_nome(pdf_path: Path) -> bool:
+    return pdf_path.stem.casefold().startswith(IGNORAR_POR_NOME)
+
+
 def processar_um(pdf_path: Path, hoje: str) -> None:
+    if ignorado_por_nome(pdf_path):
+        print(f"  IGNORADO    {pdf_path.name}: a meta presencial vem do 'Funil Sava - Met. Pres'.")
+        return
+
     tipo = classificar(pdf_path)
 
     if tipo == "funil_captacao":
@@ -106,6 +122,15 @@ def processar_um(pdf_path: Path, hoje: str) -> None:
 def main() -> None:
     PROCESSADOS.mkdir(parents=True, exist_ok=True)
     ERROS.mkdir(parents=True, exist_ok=True)
+
+    # Antes de tudo, puxa do Outlook os PDFs que chegaram hoje. Se o Outlook
+    # falhar, segue com o que ja estiver na pasta (salvo a mao, por exemplo).
+    try:
+        from baixar_outlook import baixar
+
+        baixar(PASTA)
+    except Exception as exc:  # noqa: BLE001
+        print(f"  AVISO       nao consegui baixar do Outlook ({exc}); sigo com o que ja esta na pasta.\n")
 
     hoje = datetime.date.today().isoformat()  # data local da maquina
     pdfs = sorted(PASTA.glob("*.pdf"))

@@ -36,7 +36,18 @@ def _to_number(raw: str) -> float | None:
     # aquela etapa -- tratamos como zero, nao como "sem dado".
     if raw.lower() == "(blank)":
         return 0.0
-    raw = raw.replace(".", "").replace(",", ".")
+    # Os relatorios nao seguem um formato so: o Funil sai em pt-BR ("1.234",
+    # "12,5") e o Ranking em en-US ("1,349", "112.0%"). Regra:
+    # - com os dois separadores, o ultimo e o decimal ("1.234,5" / "1,234.5");
+    # - com um so, em grupos de 3 digitos ("1,349", "1.349", "12.345.678") e milhar;
+    # - senao e decimal ("12,5", "112.0", "0,125").
+    if "." in raw and "," in raw:
+        milhar, decimal = (".", ",") if raw.rfind(",") > raw.rfind(".") else (",", ".")
+        raw = raw.replace(milhar, "").replace(decimal, ".")
+    elif re.fullmatch(r"[1-9]\d{0,2}(?:([.,])\d{3})(?:\1\d{3})*", raw):
+        raw = raw.replace(".", "").replace(",", "")
+    else:
+        raw = raw.replace(",", ".")
     try:
         return float(raw)
     except ValueError:

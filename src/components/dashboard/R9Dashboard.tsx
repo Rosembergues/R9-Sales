@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useSales } from '../../context/SalesContext';
-import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn } from 'lucide-react';
+import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator } from 'lucide-react';
 import { HomeDashboard } from './HomeDashboard';
 import { getTodayBrDate, getSaleDateBr } from '../../lib/salesMapper';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -22,6 +22,7 @@ const RelatorioSemanalPage = lazy(() => import('../tools/relatorioSemanal/Relato
 const BomDiaGeneratorPage = lazy(() => import('../tools/BomDiaGeneratorPage').then(m => ({ default: m.BomDiaGeneratorPage })));
 const DesempenhoCursosPage = lazy(() => import('../tools/coordenacao/DesempenhoCursosPage').then(m => ({ default: m.DesempenhoCursosPage })));
 const NewSaleModal = lazy(() => import('../sales/NewSaleModal').then(m => ({ default: m.NewSaleModal })));
+const CoursePriceLookupPage = lazy(() => import('../prices/consulta/CoursePriceLookupPage').then(m => ({ default: m.CoursePriceLookupPage })));
 const PlanilhasPorCursoPage = lazy(() => import('../tools/coordenacao/PlanilhasPorCursoPage').then(m => ({ default: m.PlanilhasPorCursoPage })));
 
 const TabLoading = () => (
@@ -41,6 +42,7 @@ type DashboardTab =
   | 'planner'
   | 'planner_summary'
   | 'comparador_precos'
+  | 'ferramentas_consulta_precos'
   | 'mensagens'
   | 'ferramentas_bom_dia'
   | 'ferramentas_relatorio_semanal'
@@ -66,6 +68,7 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
     '/resultados/desempenho': { tab: 'resumo', plannerSection: 'calendar' },
     '/resultados/ranking': { tab: 'rank_semanal', plannerSection: 'calendar' },
     '/ferramentas/comparador-precos': { tab: 'comparador_precos', plannerSection: 'calendar' },
+    '/ferramentas/consulta-precos': { tab: 'ferramentas_consulta_precos', plannerSection: 'calendar' },
     '/ferramentas/mensagens': { tab: 'mensagens', plannerSection: 'calendar' },
     '/ferramentas/bom-dia': { tab: 'ferramentas_bom_dia', plannerSection: 'calendar' },
     '/ferramentas/relatorio-semanal': { tab: 'ferramentas_relatorio_semanal', plannerSection: 'calendar' },
@@ -97,6 +100,7 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
     resumo: '/resultados/desempenho',
     rank_semanal: '/resultados/ranking',
     comparador_precos: '/ferramentas/comparador-precos',
+    ferramentas_consulta_precos: '/ferramentas/consulta-precos',
     mensagens: '/ferramentas/mensagens',
     ferramentas_bom_dia: '/ferramentas/bom-dia',
     ferramentas_relatorio_semanal: '/ferramentas/relatorio-semanal',
@@ -108,6 +112,9 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
   };
   return paths[tab];
 };
+
+/** Tela de celular (menu lateral começa recolhido). */
+const isPhoneWidth = () => typeof window !== 'undefined' && window.innerWidth < 768;
 
 export const R9Dashboard: React.FC = () => {
   const { currentUser, signOut, pendingProfiles } = useAuth();
@@ -121,7 +128,7 @@ export const R9Dashboard: React.FC = () => {
     currentUser?.role === 'admin' ? 'admin' : 'membro'
   );
   const [activeTab, setActiveTab] = useState<DashboardTab>(() => readDashboardRoute().tab);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => isPhoneWidth());
   const [isPlannerMenuOpen, setIsPlannerMenuOpen] = useState(() => readDashboardRoute().tab === 'planner' || readDashboardRoute().tab === 'planner_summary');
   const [isSalesMenuOpen, setIsSalesMenuOpen] = useState(() => window.location.pathname.startsWith('/vendas/'));
   const [isPerformanceMenuOpen, setIsPerformanceMenuOpen] = useState(() => window.location.pathname.startsWith('/resultados/'));
@@ -138,6 +145,11 @@ export const R9Dashboard: React.FC = () => {
       setViewRole('admin');
     }
   }, [currentUser?.role]);
+
+  // No celular o menu aberto cobre a tela: recolhe depois de escolher uma tela.
+  useEffect(() => {
+    if (isPhoneWidth()) setIsSidebarCollapsed(true);
+  }, [activeTab, plannerSection]);
 
   useEffect(() => {
     const path = dashboardPath(activeTab, plannerSection);
@@ -315,6 +327,7 @@ export const R9Dashboard: React.FC = () => {
                 <button onClick={() => setActiveTab('canvas')} title="Vendas" aria-label="Vendas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><FileSpreadsheet className="w-4 h-4" /></button>
                 <button onClick={() => openPlannerSection('calendar')} title="Minha Rotina" aria-label="Minha Rotina" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><ClipboardList className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('resumo')} title="Resultados" aria-label="Resultados" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><TrendingUp className="w-4 h-4" /></button>
+                <button onClick={() => setActiveTab('ferramentas_consulta_precos')} title="Consulta de Preços" aria-label="Consulta de Preços" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${activeTab === 'ferramentas_consulta_precos' ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><Calculator className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('ferramentas_bom_dia')} title="Ferramentas" aria-label="Ferramentas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Wrench className="w-4 h-4" /></button>
                 {isActualAdmin && viewRole === 'admin' && <button onClick={() => setActiveTab('equipe')} title="Gestão" aria-label="Gestão" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Shield className="w-4 h-4" /></button>}
               </div>
@@ -492,6 +505,9 @@ export const R9Dashboard: React.FC = () => {
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isToolsMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {isToolsMenuOpen && <div className="ml-3 pl-2 border-l border-slate-700/80 space-y-1 py-1">
+                <button id="nav-consulta-precos" onClick={() => setActiveTab('ferramentas_consulta_precos')} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'ferramentas_consulta_precos' ? 'bg-blue-500/15 text-blue-300 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
+                  <Calculator className="w-3.5 h-3.5 text-emerald-300" /><span>Consulta de Preços</span>
+                </button>
                 <button id="nav-comparador-precos" onClick={() => setActiveTab('comparador_precos')} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'comparador_precos' ? 'bg-blue-500/15 text-blue-300 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
                   <Scale className="w-3.5 h-3.5 text-blue-300" /><span>Comparador de preços</span>
                 </button>
@@ -794,6 +810,10 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'comparador_precos' && (
               <PriceComparatorPage canManage={isActualAdmin && viewRole === 'admin'} />
+            )}
+
+            {activeTab === 'ferramentas_consulta_precos' && (
+              <CoursePriceLookupPage canManage={isActualAdmin && viewRole === 'admin'} />
             )}
 
             {activeTab === 'ferramentas_bom_dia' && <BomDiaGeneratorPage />}

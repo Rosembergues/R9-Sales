@@ -1,0 +1,21 @@
+{
+  "name": "R9 Hub",
+  "short_name": "R9 Hub",
+  "description": "Central da operação comercial do R9: consulta de preços, vendas, metas e ferramentas.",
+  "lang": "pt-BR",
+  "start_url": "/ferramentas/consulta-precos",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fc",
+  "theme_color": "#0f1b2d",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Consulta de Preços", "url": "/ferramentas/consulta-precos" },
+    { "name": "Lançar venda", "url": "/vendas" }
+  ]
+}

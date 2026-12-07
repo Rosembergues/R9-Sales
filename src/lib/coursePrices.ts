@@ -1,0 +1,605 @@
+import { stripAccents } from './text';
+
+/**
+ * Consulta de Preços de Cursos — regras sem tela (reaproveitáveis pelo futuro bot de WhatsApp).
+ *
+ *  1. parseCoursePriceSheet: planilha TD (uma linha por curso/turno/modalidade/campus) → ofertas;
+ *  2. optionsFor / findOffer: selects encadeados e busca da combinação escolhida;
+ *  3. computeQuote: valores (com bolsa extra opcional);
+ *  4. renderMessage: texto para o candidato a partir do modelo com {variáveis}.
+ *
+ * Formatos das colunas de oferta (OFERTA VEST/MSV/TE/REAB):
+ *   "169 CT"            → R$ 169 por mês o curso todo
+ *   "179 1°S + 219 CT"  → R$ 179 no 1º semestre, R$ 219 depois
+ *   "60% CT"            → 60% de bolsa sobre a MENSALIDADE INTEGRAL, o curso todo
+ *   "55% 1°S + 50% CT"  → 55% no 1º semestre, 50% depois
+ *   "-" ou vazio        → sem oferta nessa forma de ingresso
+ */
+
+// ---------------------------------------------------------------------------
+// Tipos
+// ---------------------------------------------------------------------------
+
+/** Formas de ingresso = colunas OFERTA ... da planilha. Rótulos editáveis aqui. */
+export const INGRESS_TYPES = [
+  { key: 'VEST', column: 'OFERTA VEST', label: 'Vestibular' },
+  { key: 'MSV', column: 'OFERTA MSV', label: 'MSV' },
+  { key: 'TE', column: 'OFERTA TE', label: 'Transferência externa' },
+  { key: 'REAB', column: 'OFERTA REAB', label: 'Reabertura' },
+] as const;
+
+export type IngressKey = (typeof INGRESS_TYPES)[number]['key'];
+
+export const ingressLabel = (key: IngressKey): string => INGRESS_TYPES.find(t => t.key === key)?.label ?? key;
+
+/** Bolsa: valor fixo (R$/mês) ou percentual (fração 0–1) sobre a mensalidade integral. */
+export type PriceTerm = { kind: 'value'; value: number } | { kind: 'pct'; pct: number };
+
+export interface OfferTerms {
+  /** Texto como veio da planilha (ex.: "179 1°S + 219 CT"). */
+  label: string;
+  /** Condição do 1º semestre; nulo quando a oferta é só contínua. */
+  first: PriceTerm | null;
+  /** Condição do curso todo (ou dos semestres seguintes, quando há 1º semestre). */
+  ct: PriceTerm | null;
+}
+
+/** Bolsa de negociação sugerida pela planilha (ex.: "10% 1°S"). */
+export interface NegotiationHint {
+  name: string | null;
+  pct: number;
+  scope: BonusScope;
+}
+
+export type BonusScope = 'first' | 'all';
+
+/** Uma combinação vendável: curso + turno + modalidade + unidade + forma de ingresso. */
+export interface CourseOffer {
+  courseCode: string;
+  courseName: string;
+  shift: string;
+  modality: string;
+  campus: string;
+  ingress: IngressKey;
+  degree: string | null;
+  /** Duração em semestres. */
+  durationSemesters: number | null;
+  area: string | null;
+  fullPrice: number;
+  terms: OfferTerms;
+  negotiation: NegotiationHint | null;
+}
+
+export interface CoursePriceTable {
+  fileName: string;
+  sheetName: string;
+  offers: CourseOffer[];
+}
+
+export interface ParsedCoursePriceSheet extends CoursePriceTable {
+  /** Linhas de curso lidas (antes de abrir por forma de ingresso). */
+  sourceRows: number;
+  warnings: string[];
+  errors: string[];
+}
+
+export type Row = unknown[];
+
+// ---------------------------------------------------------------------------
+// Números e textos
+// ---------------------------------------------------------------------------
+
+const normalize = (value: unknown) => stripAccents(value).replace(/\s+/g, ' ').trim().toUpperCase();
+
+const clean = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+const isBlank = (value: unknown) => {
+  const s = clean(value);
+  return s === '' || s === '-' || s === '—' || s.toLowerCase() === 'x';
+};
+
+/** "1622.91", "1.622,91", "R$ 1622,91", 1622.91 → 1622.91 */
+export const toNumber = (value: unknown): number | null => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (isBlank(value)) return null;
+  let s = String(value).replace(/R\$|\s/gi, '');
+  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (s.includes(',')) s = s.replace(',', '.');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const parseTerm = (raw: string): PriceTerm | null => {
+  const m = raw.match(/(\d+(?:[.,]\d+)?)\s*(%)?/);
+  if (!m) return null;
+  const n = Number(m[1].replace(',', '.'));
+  if (!Number.isFinite(n)) return null;
+  if (m[2]) return n >= 0 && n <= 100 ? { kind: 'pct', pct: Math.round(n * 100) / 10000 } : null;
+  return n > 0 ? { kind: 'value', value: n } : null;
+};
+
+/** É o rótulo do 1º semestre? ("1°S", "1ºS", "1oS", "1 SEM"). Sem acento, "º" vira "O". */
+const isFirstSemesterTag = (part: string) => /1\s*[°O]?\s*S(EM)?\b/.test(normalize(part));
+
+/** "179 1°S + 219 CT" → { first: R$179, ct: R$219 }. Nulo quando não há oferta. */
+export const parseOfferTerms = (value: unknown): OfferTerms | null => {
+  if (isBlank(value)) return null;
+  const label = clean(value);
+  let first: PriceTerm | null = null;
+  let ct: PriceTerm | null = null;
+  for (const part of label.split('+')) {
+    const term = parseTerm(part);
+    if (!term) continue;
+    if (isFirstSemesterTag(part.replace(/^\s*\d+(?:[.,]\d+)?\s*%?/, ''))) first = term;
+    else ct = term;
+  }
+  if (!first && !ct) return null;
+  // "50% 1°S" sozinho: vale o 1º semestre; sem CT não sabemos o resto → trata como contínua.
+  if (first && !ct) return { label, first: null, ct: first };
+  return { label, first, ct };
+};
+
+/** "10% 1°S" → 10% no 1º semestre; "10% CT" → 10% o curso todo. */
+export const parseNegotiation = (pctLabel: unknown, name: unknown): NegotiationHint | null => {
+  if (isBlank(pctLabel)) return null;
+  const label = clean(pctLabel);
+  const m = label.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  if (!m) return null;
+  const pct = Number(m[1].replace(',', '.')) / 100;
+  if (!(pct > 0 && pct < 1)) return null;
+  return {
+    name: isBlank(name) ? null : clean(name),
+    pct,
+    scope: isFirstSemesterTag(label.slice(m.index! + m[0].length)) ? 'first' : 'all',
+  };
+};
+
+/** Valor da mensalidade com a condição (fixo ou % sobre a integral). */
+export const termValue = (term: PriceTerm, fullPrice: number): number =>
+  term.kind === 'value' ? term.value : round2(fullPrice * (1 - term.pct));
+
+// ---------------------------------------------------------------------------
+// Leitura da planilha
+// ---------------------------------------------------------------------------
+
+const REQUIRED_COLUMNS = ['NOME DO CURSO', 'TURNO', 'MODALIDADE', 'NOME DO CAMPUS', 'MENSALIDADE INTEGRAL'] as const;
+const OPTIONAL_COLUMNS = [
+  'COD CURSO', 'GRAU ACADEMICO', 'DURACAO', 'AREA_CONHECIMENTO', 'COD_CURSO_ALTERADO',
+  'NOME DA BOLSA NEGOCIACAO', 'BOLSA NEGOCIACAO',
+] as const;
+
+/** Linha do cabeçalho: a primeira (até a 20ª) que tem "NOME DO CURSO" e "MENSALIDADE INTEGRAL". */
+const findHeaderRow = (rows: Row[]): number => {
+  for (let i = 0; i < Math.min(rows.length, 20); i += 1) {
+    const cells = (rows[i] || []).map(normalize);
+    if (cells.includes('NOME DO CURSO') && cells.includes('MENSALIDADE INTEGRAL')) return i;
+  }
+  return -1;
+};
+
+/** Chave de uma combinação vendável (sem a forma de ingresso). */
+export const comboKey = (o: Pick<CourseOffer, 'courseName' | 'shift' | 'modality' | 'campus'>) =>
+  [o.courseName, o.shift, o.modality, o.campus].map(normalize).join('|');
+
+/**
+ * Lê a matriz de células da planilha TD. Cada linha de curso vira até 4 ofertas (uma por forma
+ * de ingresso com valor). Cursos repetidos com código antigo (COD_CURSO_ALTERADO = SIM) só
+ * completam as formas de ingresso que o código atual não tem.
+ */
+export function parseCoursePriceSheet(rows: Row[], fileName: string, sheetName: string): ParsedCoursePriceSheet {
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const result = (offers: CourseOffer[], sourceRows: number): ParsedCoursePriceSheet =>
+    ({ fileName, sheetName, offers, sourceRows, warnings, errors });
+
+  const headerIndex = findHeaderRow(rows);
+  if (headerIndex < 0) {
+    errors.push('Não achei o cabeçalho da tabela (colunas "NOME DO CURSO" e "MENSALIDADE INTEGRAL"). Confira se é a planilha TD de preços.');
+    return result([], 0);
+  }
+  const header = (rows[headerIndex] || []).map(normalize);
+  const col = (name: string) => header.indexOf(normalize(name));
+
+  const missing = [...REQUIRED_COLUMNS, ...INGRESS_TYPES.map(t => t.column)].filter(c => col(c) < 0);
+  const missingIngress = INGRESS_TYPES.filter(t => col(t.column) < 0);
+  const missingRequired = REQUIRED_COLUMNS.filter(c => col(c) < 0);
+  if (missingRequired.length) {
+    errors.push(`Faltam colunas obrigatórias: ${missingRequired.join(', ')}.`);
+    return result([], 0);
+  }
+  if (missingIngress.length === INGRESS_TYPES.length) {
+    errors.push('A planilha não tem nenhuma coluna de oferta (OFERTA VEST, OFERTA MSV, OFERTA TE, OFERTA REAB).');
+    return result([], 0);
+  }
+  if (missing.length) warnings.push(`Colunas não encontradas (ignoradas): ${missing.join(', ')}.`);
+  const missingOptional = OPTIONAL_COLUMNS.filter(c => col(c) < 0);
+  if (missingOptional.length) warnings.push(`Colunas opcionais ausentes: ${missingOptional.join(', ')}.`);
+
+  const get = (row: Row, name: string) => {
+    const i = col(name);
+    return i < 0 ? null : row[i];
+  };
+
+  // Para cada combinação + ingresso, guarda a oferta e se veio de um código antigo.
+  const byKey = new Map<string, { offer: CourseOffer; legacy: boolean }>();
+  let sourceRows = 0;
+  let noPrice = 0;
+
+  for (let i = headerIndex + 1; i < rows.length; i += 1) {
+    const row = rows[i] || [];
+    const courseName = clean(get(row, 'NOME DO CURSO'));
+    if (!courseName) continue;
+    sourceRows += 1;
+
+    const fullPrice = toNumber(get(row, 'MENSALIDADE INTEGRAL'));
+    if (fullPrice === null || fullPrice <= 0) {
+      noPrice += 1;
+      continue;
+    }
+    const base = {
+      courseCode: clean(get(row, 'COD CURSO')),
+      courseName,
+      shift: clean(get(row, 'TURNO')) || '—',
+      modality: clean(get(row, 'MODALIDADE')) || '—',
+      campus: clean(get(row, 'NOME DO CAMPUS')) || '—',
+      degree: clean(get(row, 'GRAU ACADEMICO')) || null,
+      durationSemesters: toNumber(get(row, 'DURACAO')),
+      area: clean(get(row, 'AREA_CONHECIMENTO')) || null,
+      fullPrice: round2(fullPrice),
+      negotiation: parseNegotiation(get(row, 'BOLSA NEGOCIACAO'), get(row, 'NOME DA BOLSA NEGOCIACAO')),
+    };
+    const legacy = normalize(get(row, 'COD_CURSO_ALTERADO')) === 'SIM';
+
+    for (const t of INGRESS_TYPES) {
+      const terms = parseOfferTerms(get(row, t.column));
+      if (!terms) continue;
+      const offer: CourseOffer = { ...base, ingress: t.key, terms };
+      const key = `${comboKey(offer)}|${t.key}`;
+      const prev = byKey.get(key);
+      // Código atual vence o antigo; entre iguais, fica o primeiro.
+      if (!prev || (prev.legacy && !legacy)) byKey.set(key, { offer, legacy });
+    }
+  }
+
+  if (noPrice) warnings.push(`${noPrice} linha(s) sem MENSALIDADE INTEGRAL válida foram ignoradas.`);
+  const offers = Array.from(byKey.values()).map(v => v.offer);
+  if (!offers.length) errors.push('Nenhuma oferta com valor foi encontrada na planilha.');
+  return result(offers, sourceRows);
+}
+
+// ---------------------------------------------------------------------------
+// Selects encadeados
+// ---------------------------------------------------------------------------
+
+export interface Selection {
+  course?: string;
+  shift?: string;
+  modality?: string;
+  campus?: string;
+  ingress?: IngressKey;
+}
+
+const sortPt = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
+const uniqueSorted = (values: string[]) => Array.from(new Set(values)).sort(sortPt);
+
+/** Ofertas compatíveis com o que já foi escolhido (campos vazios não filtram). */
+export const matchingOffers = (offers: CourseOffer[], sel: Selection): CourseOffer[] =>
+  offers.filter(o =>
+    (!sel.course || o.courseName === sel.course) &&
+    (!sel.shift || o.shift === sel.shift) &&
+    (!sel.modality || o.modality === sel.modality) &&
+    (!sel.campus || o.campus === sel.campus) &&
+    (!sel.ingress || o.ingress === sel.ingress));
+
+/** Opções de cada select, considerando só as escolhas ANTERIORES (Curso → Turno → Modalidade → Unidade → Ingresso). */
+export const optionsFor = (offers: CourseOffer[], sel: Selection) => {
+  const byCourse = matchingOffers(offers, { course: sel.course });
+  const byShift = matchingOffers(byCourse, { shift: sel.shift });
+  const byModality = matchingOffers(byShift, { modality: sel.modality });
+  const byCampus = matchingOffers(byModality, { campus: sel.campus });
+  const ingressOrder = INGRESS_TYPES.map(t => t.key as IngressKey);
+  return {
+    courses: uniqueSorted(offers.map(o => o.courseName)),
+    shifts: sel.course ? uniqueSorted(byCourse.map(o => o.shift)) : [],
+    modalities: sel.shift ? uniqueSorted(byShift.map(o => o.modality)) : [],
+    campuses: sel.modality ? uniqueSorted(byModality.map(o => o.campus)) : [],
+    ingresses: sel.campus ? ingressOrder.filter(k => byCampus.some(o => o.ingress === k)) : [],
+  };
+};
+
+/**
+ * Ajusta a seleção depois de uma mudança: limpa o que deixou de existir e marca sozinho
+ * os selects que só têm uma opção (forma de ingresso começa em Vestibular quando houver).
+ */
+export const normalizeSelection = (offers: CourseOffer[], sel: Selection): Selection => {
+  const next: Selection = { course: sel.course };
+  const steps: Array<['shift' | 'modality' | 'campus', 'shifts' | 'modalities' | 'campuses']> = [
+    ['shift', 'shifts'], ['modality', 'modalities'], ['campus', 'campuses'],
+  ];
+  if (next.course && !offers.some(o => o.courseName === next.course)) return {};
+  for (const [field, listName] of steps) {
+    const list = optionsFor(offers, next)[listName];
+    const wanted = sel[field];
+    if (wanted && list.includes(wanted)) next[field] = wanted;
+    else if (list.length === 1) next[field] = list[0];
+    else return next;
+  }
+  const ingresses = optionsFor(offers, next).ingresses;
+  if (sel.ingress && ingresses.includes(sel.ingress)) next.ingress = sel.ingress;
+  else if (ingresses.length) next.ingress = ingresses[0];
+  return next;
+};
+
+/** A oferta da combinação completa, ou nulo se ainda falta escolher algo. */
+export const findOffer = (offers: CourseOffer[], sel: Selection): CourseOffer | null => {
+  if (!sel.course || !sel.shift || !sel.modality || !sel.campus || !sel.ingress) return null;
+  return matchingOffers(offers, sel)[0] ?? null;
+};
+
+/** Busca de curso sem acento e sem caixa; todas as palavras precisam aparecer. */
+export const searchCourses = (courses: string[], query: string): string[] => {
+  const words = normalize(query).split(' ').filter(Boolean);
+  if (!words.length) return courses;
+  return courses.filter(c => {
+    const name = normalize(c);
+    return words.every(w => name.includes(w));
+  });
+};
+
+// ---------------------------------------------------------------------------
+// Valores
+// ---------------------------------------------------------------------------
+
+export interface ExtraBonus {
+  /** Fração 0–1 (0.1 = 10%). */
+  pct: number;
+  name: string;
+  scope: BonusScope;
+}
+
+export interface Quote {
+  offer: CourseOffer;
+  fullPrice: number;
+  /** Mensalidade do 1º semestre, quando a oferta tem condição própria para ele. */
+  firstSemester: number | null;
+  /** Mensalidade do curso todo (ou dos semestres seguintes, quando há 1º semestre). */
+  continuous: number | null;
+  /** Primeira mensalidade que o candidato paga (1º semestre ou contínua). */
+  firstPayment: number | null;
+  /** Valores antes da bolsa extra (para mostrar "de/por"). */
+  base: { firstSemester: number | null; continuous: number | null };
+  extra: ExtraBonus | null;
+}
+
+/**
+ * Valores da oferta. A bolsa extra é aplicada SOBRE o valor da oferta:
+ * scope "first" → só no 1º semestre (se a oferta só tem contínua, o 1º semestre passa a existir);
+ * scope "all" → em todas as mensalidades.
+ */
+export const computeQuote = (offer: CourseOffer, extra: ExtraBonus | null = null): Quote => {
+  const baseFirst = offer.terms.first ? termValue(offer.terms.first, offer.fullPrice) : null;
+  const baseCt = offer.terms.ct ? termValue(offer.terms.ct, offer.fullPrice) : null;
+  const validExtra = extra && extra.pct > 0 && extra.pct < 1 ? extra : null;
+  const apply = (v: number | null) => (v === null || !validExtra ? v : round2(v * (1 - validExtra.pct)));
+
+  let firstSemester = baseFirst;
+  let continuous = baseCt;
+  if (validExtra) {
+    if (validExtra.scope === 'all') {
+      firstSemester = apply(baseFirst);
+      continuous = apply(baseCt);
+    } else {
+      firstSemester = apply(baseFirst ?? baseCt);
+    }
+  }
+  // 1º semestre igual ao contínuo não é condição diferente.
+  if (firstSemester !== null && continuous !== null && Math.abs(firstSemester - continuous) < 0.005) firstSemester = null;
+
+  return {
+    offer,
+    fullPrice: offer.fullPrice,
+    firstSemester,
+    continuous,
+    firstPayment: firstSemester ?? continuous,
+    base: { firstSemester: baseFirst, continuous: baseCt },
+    extra: validExtra,
+  };
+};
+
+/** Desconto (0–1) de um valor em relação à mensalidade integral. */
+export const discountOf = (value: number | null, fullPrice: number): number | null =>
+  value === null || fullPrice <= 0 ? null : Math.max(0, 1 - value / fullPrice);
+
+// ---------------------------------------------------------------------------
+// Texto para o candidato
+// ---------------------------------------------------------------------------
+
+export const formatBRL = (n: number | null): string =>
+  n === null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export const formatPct = (fraction: number | null): string =>
+  fraction === null ? '—' : `${(fraction * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+
+/**
+ * A planilha vem em maiúsculas e sem acento ("GESTAO PUBLICA"). Para o texto do candidato,
+ * devolvemos o acento das palavras conhecidas. Palavra nova sem acento: acrescente aqui.
+ */
+const ACCENTED_WORDS: Record<string, string> = Object.fromEntries(
+  ('administração agronômica algorítmica análise animação autônomos biológicas cibernética ciência ciências ' +
+    'comércio computação comunicação contábeis contemporânea conteúdo cosmética econômicas educação elétrica ' +
+    'energética estética éticos farmácia física formação gestão governança gráfico história humanos imobiliários ' +
+    'informação inglês inteligência investigação jurídicos língua logística manhã matemática mecânica mediação ' +
+    'mídias negócios nutrição pedagógica perícia políticas portuária portuguesa produção pública química relações ' +
+    'segurança serviço serviços terapêuticas trânsito transição tecnólogo tecnologias tecnologia')
+    .split(' ')
+    .map(w => [stripAccents(w).toLowerCase(), w]),
+);
+const KEEP_UPPER = new Set(['ia', 'ti', 'ead', 'rj', 'r9', 'ux', 'ui']);
+const LOWER_WORDS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'para', 'a', 'o', 'com', 'no', 'na', 'ao']);
+
+/** "ADMINISTRACAO PUBLICA" → "Administração Pública" (preposições em minúsculo, siglas em maiúsculo). */
+export const titleCase = (value: string): string =>
+  value
+    .toLowerCase()
+    .split(/(\s+|-|&|\/)/)
+    .map((w, i) => {
+      if (!w.trim() || /^(\s+|-|&|\/)$/.test(w)) return w;
+      if (KEEP_UPPER.has(w)) return w.toUpperCase();
+      if (i > 0 && LOWER_WORDS.has(w)) return w;
+      const word = ACCENTED_WORDS[stripAccents(w)] ?? w;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join('');
+
+export const DEFAULT_MESSAGE_TEMPLATE = `{saudacao} Tudo bem? 😊
+
+Seguem os valores do curso que conversamos:
+
+🎓 *{curso}* ({grau})
+📍 {unidade}
+🕒 {modalidade} · {turno}
+⏳ Duração: {duracao}
+
+💰 Mensalidade integral: ~{mensalidade_integral}~
+{condicao}
+{bolsa_extra}
+
+Ficou com alguma dúvida? Posso garantir essa condição para você agora mesmo!`;
+
+/** Variáveis aceitas no modelo, com a explicação mostrada na tela. */
+export const TEMPLATE_VARIABLES: Array<{ name: string; help: string }> = [
+  { name: 'saudacao', help: '"Olá, Maria!" (ou "Olá!" sem nome)' },
+  { name: 'nome', help: 'nome do candidato' },
+  { name: 'curso', help: 'nome do curso' },
+  { name: 'grau', help: 'Bacharelado, Tecnólogo...' },
+  { name: 'turno', help: 'Manhã, Noite, Virtual' },
+  { name: 'modalidade', help: 'EAD, Presencial...' },
+  { name: 'unidade', help: 'unidade / polo' },
+  { name: 'ingresso', help: 'forma de ingresso' },
+  { name: 'duracao', help: '"8 semestres"' },
+  { name: 'mensalidade_integral', help: 'mensalidade cheia' },
+  { name: 'valor_com_desconto', help: 'primeira mensalidade com bolsa' },
+  { name: 'valor_1s', help: 'mensalidade do 1º semestre' },
+  { name: 'valor_ct', help: 'mensalidade dos demais semestres' },
+  { name: 'desconto', help: '% de desconto da 1ª mensalidade' },
+  { name: 'condicao', help: 'bloco pronto com os valores' },
+  { name: 'bolsa_extra', help: 'linha da bolsa extra (some se não houver)' },
+  { name: 'vendedor', help: 'seu nome' },
+];
+
+export interface MessageContext {
+  candidateName?: string;
+  sellerName?: string;
+}
+
+const firstName = (name: string) => clean(name).split(' ')[0] ?? '';
+
+/** Valores de cada {variável} para a cotação. */
+export const messageVariables = (quote: Quote, ctx: MessageContext = {}): Record<string, string> => {
+  const { offer, extra } = quote;
+  const name = clean(ctx.candidateName);
+  const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const nome = name ? name.split(' ').map(w => cap(w.toLowerCase())).join(' ') : '';
+
+  const conditionLines: string[] = [];
+  if (quote.firstSemester !== null) {
+    conditionLines.push(`✅ 1º semestre: *${formatBRL(quote.firstSemester)}*/mês`);
+    if (quote.continuous !== null) conditionLines.push(`✅ Demais semestres: *${formatBRL(quote.continuous)}*/mês`);
+  } else if (quote.continuous !== null) {
+    conditionLines.push(`✅ Com bolsa: *${formatBRL(quote.continuous)}*/mês`);
+  }
+
+  const extraLine = extra
+    ? `🎁 Já inclui ${extra.name.trim() || 'bolsa extra'} de ${formatPct(extra.pct)}${extra.scope === 'first' ? ' no 1º semestre' : ''}`
+    : '';
+
+  return {
+    saudacao: nome ? `Olá, ${firstName(nome)}!` : 'Olá!',
+    nome,
+    curso: titleCase(offer.courseName),
+    grau: offer.degree ? titleCase(offer.degree) : '',
+    turno: titleCase(offer.shift),
+    modalidade: offer.modality === 'EAD' ? 'EAD' : titleCase(offer.modality),
+    unidade: titleCase(offer.campus),
+    ingresso: ingressLabel(offer.ingress),
+    duracao: offer.durationSemesters ? `${offer.durationSemesters} semestres` : '',
+    mensalidade_integral: formatBRL(quote.fullPrice),
+    valor_com_desconto: formatBRL(quote.firstPayment),
+    valor_1s: formatBRL(quote.firstSemester ?? quote.continuous),
+    valor_ct: formatBRL(quote.continuous),
+    desconto: formatPct(discountOf(quote.firstPayment, quote.fullPrice)),
+    condicao: conditionLines.join('\n'),
+    bolsa_extra: extraLine,
+    vendedor: clean(ctx.sellerName),
+  };
+};
+
+/**
+ * Preenche o modelo. Variável desconhecida fica como está (o vendedor vê que errou o nome).
+ * Linha que ficou vazia por causa de uma variável vazia some; sobra no máximo uma linha em branco seguida.
+ */
+export const renderTemplate = (template: string, vars: Record<string, string>): string => {
+  const lines = template.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  for (const line of lines) {
+    let hadVar = false;
+    const filled = line.replace(/\{([a-z0-9_]+)\}/gi, (whole, key: string) => {
+      const k = key.toLowerCase();
+      if (!(k in vars)) return whole;
+      hadVar = true;
+      return vars[k];
+    });
+    // Linha só com variáveis vazias (e pontuação/emoji soltos não contam: só remove se ficou em branco).
+    if (hadVar && !filled.trim()) continue;
+    out.push(filled.replace(/\s+$/, ''));
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+};
+
+export const renderMessage = (template: string, quote: Quote, ctx: MessageContext = {}): string =>
+  renderTemplate(template || DEFAULT_MESSAGE_TEMPLATE, messageVariables(quote, ctx));
+
+// ---------------------------------------------------------------------------
+// WhatsApp
+// ---------------------------------------------------------------------------
+
+/**
+ * Telefone brasileiro → só DDD + número (10 ou 11 dígitos), sem o 55.
+ * Nulo quando não dá para usar.
+ */
+export const normalizeBrPhone = (value: string): string | null => {
+  let digits = value.replace(/\D/g, '');
+  if (digits.length >= 12 && digits.startsWith('55')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  return digits.length === 10 || digits.length === 11 ? digits : null;
+};
+
+/** Link wa.me com a mensagem. Sem telefone válido, abre o WhatsApp para escolher o contato. */
+export const whatsappLink = (phone: string, text: string): string => {
+  const normalized = normalizeBrPhone(phone);
+  const encoded = encodeURIComponent(text);
+  return normalized ? `https://wa.me/55${normalized}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+};
+
+/**
+ * Atalho para o bot (fase futura): texto livre "curso, turno, modalidade, unidade[, ingresso]"
+ * → a oferta mais parecida. Cada parte é comparada sem acento; curso aceita parte do nome.
+ */
+export const findOfferByText = (offers: CourseOffer[], text: string): CourseOffer | null => {
+  const parts = text.split(/[,;\n]/).map(normalize).filter(Boolean);
+  if (!parts.length) return null;
+  const [coursePart, ...rest] = parts;
+  const courses = uniqueSorted(offers.map(o => o.courseName));
+  const exact = courses.find(c => normalize(c) === coursePart);
+  const course = exact ?? searchCourses(courses, coursePart)[0];
+  if (!course) return null;
+  let candidates = matchingOffers(offers, { course });
+  for (const part of rest) {
+    const narrowed = candidates.filter(o =>
+      [o.shift, o.modality, o.campus, ingressLabel(o.ingress), o.ingress].some(v => normalize(v).includes(part)));
+    if (narrowed.length) candidates = narrowed;
+  }
+  return candidates.find(o => o.ingress === 'VEST') ?? candidates[0] ?? null;
+};
