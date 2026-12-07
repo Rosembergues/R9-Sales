@@ -297,7 +297,6 @@ var PAGE_SIZE = 9;
 var cut = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
 var normalize2 = (v) => stripAccents(v).replace(/\s+/g, " ").trim().toUpperCase();
 var tableTag = (table) => table.id.replace(/[^a-z0-9]/gi, "").slice(0, 8) || "x";
-var EXTRA_PCTS = [5, 10, 15, 20, 25, 30, 50];
 var EXTRA_NAME_MAX = 40;
 var cleanExtraName = (name) => cut(name.replace(/[:\r\n]+/g, " ").replace(/\s+/g, " ").trim(), EXTRA_NAME_MAX);
 var encodeExtra = (extra) => {
@@ -436,33 +435,16 @@ var header = (sel, extra) => {
 };
 var TYPE_EXTRA_PREFIX = "d:";
 var TYPE_EXTRA_PROMPT = "\u270F\uFE0F Digite o *percentual* e o *nome da bolsa*, numa mensagem s\xF3.\n\nEx.: _15 Bolsa Indica\xE7\xE3o_ ou _12,5% Conv\xEAnio Empresa_\n\nPara voltar \xE0 lista, digite *cancelar*.";
-var extraChoice = (table, sel, offer) => {
-  const to = (extra) => encodeState(table, { sel, extra, pl: -1 });
-  const rows = [
-    { id: to({ kind: "none" }), title: "Sem bolsa extra" },
-    {
-      id: TYPE_EXTRA_PREFIX + encodeState(table, { sel, pl: -1 }),
-      title: "\u270F\uFE0F Digitar % e nome",
-      description: "Ex.: 15 Bolsa Indica\xE7\xE3o"
-    }
-  ];
-  if (offer.negotiation) {
-    rows.push({
-      id: to({ kind: "sheet" }),
-      title: cut(`Da planilha: ${formatPct(offer.negotiation.pct)}`, 24),
-      description: cut(`Bolsa negocia\xE7\xE3o, ${scopeText(offer.negotiation.scope)}`, 72)
-    });
-  }
-  for (const pct of EXTRA_PCTS) rows.push({ id: to({ kind: "pct", pct }), title: `${pct}%` });
-  return {
-    kind: "list",
-    body: `${header(sel)}
+var extraChoice = (table, sel) => ({
+  kind: "buttons",
+  body: `${header(sel)}
 
 Tem *bolsa extra*? (desconto a mais, sobre o valor da oferta)`,
-    button: "Escolher",
-    rows: rows.slice(0, LIST_MAX)
-  };
-};
+  buttons: [
+    { id: encodeState(table, { sel, extra: { kind: "none" }, pl: -1 }), title: "Sem bolsa extra" },
+    { id: TYPE_EXTRA_PREFIX + encodeState(table, { sel, pl: -1 }), title: "\u270F\uFE0F Digitar % e nome" }
+  ]
+});
 var nextStep = (table, raw) => {
   const { offers } = table;
   const sel = normalizeSelection(offers, raw.sel);
@@ -501,7 +483,7 @@ Qual a *forma de ingresso*?`,
   }
   const offer = findOffer(offers, sel);
   if (!offer) return [{ kind: "text", body: "N\xE3o achei essa combina\xE7\xE3o na tabela. Digite o nome do curso para come\xE7ar de novo." }];
-  if (!st.extra || st.extra.kind === "sheet" && !offer.negotiation) return [extraChoice(table, sel, offer)];
+  if (!st.extra || st.extra.kind === "sheet" && !offer.negotiation) return [extraChoice(table, sel)];
   if (st.extra.kind === "pct" && !st.extra.scope) {
     const { pct, name } = st.extra;
     const to = (scope) => encodeState(table, { sel, extra: { kind: "pct", pct, name, scope }, pl: -1 });

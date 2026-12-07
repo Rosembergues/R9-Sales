@@ -132,10 +132,26 @@ test('opção "Com e sem (mês a mês)" manda o texto com os dois jeitos', () =>
   assert.match(body, /\*R\$\s865,81\* nos 6 primeiros meses/);
 });
 
-test('bolsa extra escolhida na lista: % e depois onde vale', () => {
+test('bolsa extra: só dois botões, "Sem bolsa extra" e "Digitar % e nome"', () => {
+  let out = tap(pickByTitle(say('direito'), 'Noite')); // Noite tem bolsa na planilha: não aparece mais
+  assert.equal(out[0].kind, 'buttons');
+  assert.match((out[0] as { body: string }).body, /Tem \*bolsa extra\*/);
+  assert.deepEqual(options(out[0]).map(o => o.title), ['Sem bolsa extra', '✏️ Digitar % e nome']);
+  out = tap(pickByTitle(out, 'Sem bolsa extra'));
+  assert.match((out[0] as { body: string }).body, /Parcela Leve/);
+});
+
+/** Troca a bolsa de um ID de "Sem bolsa extra" (partes 8 e 9), como nos botões de antes. */
+const withOldExtra = (noneId: string, bx: string) => {
+  const p = noneId.split(':');
+  p[8] = bx;
+  return p.join(':');
+};
+
+test('botões antigos de % da lista continuam valendo: % e depois onde vale', () => {
   let out = tap(pickByTitle(say('direito'), 'Manhã'));
   out = tap(pickByTitle(out, 'Simplificado'));
-  out = tap(pickByTitle(out, '10%'));
+  out = tap(withOldExtra(pickByTitle(out, 'Sem bolsa extra'), '10'));
   assert.equal(out[0].kind, 'buttons');
   assert.match((out[0] as { body: string }).body, /bolsa extra de \*10%\* vale para/);
   out = tap(pickByTitle(out, 'Curso todo'));
@@ -147,19 +163,16 @@ test('bolsa extra escolhida na lista: % e depois onde vale', () => {
   const body = (out[0] as { body: string }).body;
   assert.match(body, /Demais mensalidades: \*R\$\s888,99\*/);
   assert.match(body, /Já inclui bolsa extra de 10%/);
-  // "Mudar Parcela Leve" mantém a bolsa; "Mudar bolsa extra" volta para a lista de bolsa.
+  // "Mudar Parcela Leve" mantém a bolsa; "Mudar bolsa extra" volta para a pergunta da bolsa.
   const again = tap(pickByTitle(out, 'Mudar Parcela Leve'));
   assert.match((again[0] as { body: string }).body, /🎁 Bolsa extra de 10%/);
   const bolsa = tap(pickByTitle(out, 'Mudar bolsa extra'));
   assert.match((bolsa[0] as { body: string }).body, /Tem \*bolsa extra\*/);
 });
 
-test('bolsa extra da planilha (bolsa negociação) com o 1º semestre', () => {
-  let out = tap(pickByTitle(say('direito'), 'Noite'));
-  const sheet = options(out[0]).find(o => o.title.startsWith('Da planilha'))!;
-  assert.equal(sheet.title, 'Da planilha: 10%');
-  assert.match(sheet.description!, /só no 1º semestre/);
-  out = tap(sheet.id);
+test('botão antigo "Da planilha" (bolsa negociação) continua valendo, com o 1º semestre', () => {
+  const out0 = tap(pickByTitle(say('direito'), 'Noite'));
+  let out = tap(withOldExtra(pickByTitle(out0, 'Sem bolsa extra'), 'n'));
   out = tap(pickByTitle(out, 'Sem Parcela Leve'));
   // 1990 × 45% = 895,50; 1º semestre com 10% = 805,95
   const body = (out[0] as { body: string }).body;

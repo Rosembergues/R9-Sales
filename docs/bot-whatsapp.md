@@ -7,7 +7,7 @@ O vendedor manda o nome do curso para o número do bot e escolhe, por botões e 
 - Lê a tabela de preços ativa e o modelo do texto do Supabase (cache de 1 minuto). Publicou tabela nova na tela? O bot passa a usar em até 1 minuto.
 - Não guarda conversa: cada botão carrega o que já foi escolhido. Se a tabela mudar no meio de uma conversa, o bot pede para recomeçar.
 - Ordem das perguntas: curso → turno → modalidade → unidade → forma de ingresso → **bolsa extra** → Parcela Leve.
-- Bolsa extra: sem, a da planilha (bolsa negociação), um percentual da lista ou **"✏️ Digitar % e nome"** (ex.: _15 Bolsa Indicação_). Só nesse último caso o bot guarda, por até 30 minutos, em que etapa a conversa parou (tabela `bot_pending_inputs`, chave = código do número, não o número). Texto sem percentual cancela a espera e vira busca de curso; _cancelar_ volta à lista.
+- Bolsa extra: dois botões, **Sem bolsa extra** ou **"✏️ Digitar % e nome"** (ex.: _15 Bolsa Indicação_). Depois do percentual, o bot pergunta se vale só no 1º semestre ou no curso todo. Só nesse último caso o bot guarda, por até 30 minutos, em que etapa a conversa parou (tabela `bot_pending_inputs`, chave = código do número, não o número). Texto sem percentual cancela a espera e vira busca de curso; _cancelar_ volta à pergunta da bolsa.
 - **Data da tabela:** na primeira resposta do dia (horário de Brasília) para cada número, o bot manda antes "📅 Tabela de preços atualizada em ...". Para saber quem já recebeu hoje, guarda só o dia, com o mesmo tipo de código do número (tabela `bot_daily_seen`, apagado após 7 dias sem conversa).
 
 ## Arquivos

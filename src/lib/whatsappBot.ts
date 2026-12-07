@@ -84,7 +84,6 @@ interface State {
 }
 
 /** Percentuais oferecidos na lista de bolsa extra (a lista tem no máximo 10 itens). */
-const EXTRA_PCTS = [5, 10, 15, 20, 25, 30, 50];
 /** Tamanho máximo do nome da bolsa digitado (vai dentro do ID dos botões). */
 const EXTRA_NAME_MAX = 40;
 
@@ -255,31 +254,20 @@ const TYPE_EXTRA_PROMPT = '✏️ Digite o *percentual* e o *nome da bolsa*, num
   + 'Ex.: _15 Bolsa Indicação_ ou _12,5% Convênio Empresa_\n\nPara voltar à lista, digite *cancelar*.';
 
 /** Lista "Tem bolsa extra?": sem, digitar, a da planilha (se houver) e percentuais. */
-const extraChoice = (table: BotTable, sel: Selection, offer: CourseOffer): Outgoing => {
-  const to = (extra: BotExtra) => encodeState(table, { sel, extra, pl: -1 });
-  const rows: Array<{ id: string; title: string; description?: string }> = [
-    { id: to({ kind: 'none' }), title: 'Sem bolsa extra' },
-    {
-      id: TYPE_EXTRA_PREFIX + encodeState(table, { sel, pl: -1 }),
-      title: '✏️ Digitar % e nome',
-      description: 'Ex.: 15 Bolsa Indicação',
-    },
-  ];
-  if (offer.negotiation) {
-    rows.push({
-      id: to({ kind: 'sheet' }),
-      title: cut(`Da planilha: ${formatPct(offer.negotiation.pct)}`, 24),
-      description: cut(`Bolsa negociação, ${scopeText(offer.negotiation.scope)}`, 72),
-    });
-  }
-  for (const pct of EXTRA_PCTS) rows.push({ id: to({ kind: 'pct', pct }), title: `${pct}%` });
-  return {
-    kind: 'list',
-    body: `${header(sel)}\n\nTem *bolsa extra*? (desconto a mais, sobre o valor da oferta)`,
-    button: 'Escolher',
-    rows: rows.slice(0, LIST_MAX),
-  };
-};
+/**
+ * Bolsa extra: só "Sem bolsa extra" ou "Digitar % e nome" (dois botões).
+ * IDs antigos com a bolsa da planilha ou % da lista continuam valendo.
+ */
+const extraChoice = (table: BotTable, sel: Selection): Outgoing => ({
+  kind: 'buttons',
+  body: `${header(sel)}
+
+Tem *bolsa extra*? (desconto a mais, sobre o valor da oferta)`,
+  buttons: [
+    { id: encodeState(table, { sel, extra: { kind: 'none' }, pl: -1 }), title: 'Sem bolsa extra' },
+    { id: TYPE_EXTRA_PREFIX + encodeState(table, { sel, pl: -1 }), title: '✏️ Digitar % e nome' },
+  ],
+});
 
 /** Pergunta o próximo item que falta (os que só têm uma opção já vêm marcados). */
 const nextStep = (table: BotTable, raw: State): Outgoing[] => {
@@ -312,7 +300,7 @@ const nextStep = (table: BotTable, raw: State): Outgoing[] => {
   if (!offer) return [{ kind: 'text', body: 'Não achei essa combinação na tabela. Digite o nome do curso para começar de novo.' }];
 
   // Bolsa extra: primeiro o %, depois (se não veio da planilha) onde ela vale.
-  if (!st.extra || (st.extra.kind === 'sheet' && !offer.negotiation)) return [extraChoice(table, sel, offer)];
+  if (!st.extra || (st.extra.kind === 'sheet' && !offer.negotiation)) return [extraChoice(table, sel)];
   if (st.extra.kind === 'pct' && !st.extra.scope) {
     const { pct, name } = st.extra;
     const to = (scope: BonusScope) => encodeState(table, { sel, extra: { kind: 'pct', pct, name, scope }, pl: -1 });
