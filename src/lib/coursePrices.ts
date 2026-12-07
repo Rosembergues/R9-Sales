@@ -531,6 +531,94 @@ Seguem os valores do curso que conversamos:
 
 Ficou com alguma dúvida? Posso garantir essa condição para você agora mesmo!`;
 
+/** Modelo "mês a mês": mostra com e sem Parcela Leve, com o nome dos meses. */
+export const COMPARISON_MESSAGE_TEMPLATE = `{saudacao} Tudo bem? 😊
+
+Seguem os valores do curso que conversamos:
+
+🎓 *{curso}* ({grau})
+📍 {unidade}
+🕒 {modalidade} · {turno}
+⏳ Duração: {duracao}
+
+{comparativo}
+{bolsa_extra}
+
+Ficou com alguma dúvida? Posso garantir essa condição para você agora mesmo!`;
+
+export type MessageStyle = 'padrao' | 'comparativo';
+
+export const MONTH_NAMES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+] as const;
+
+/** Parcela Leve usada no comparativo quando nenhuma foi escolhida. */
+export const COMPARISON_DEFAULT_PARCELA_LEVE = 3;
+
+/**
+ * Mês (1–12) da 1ª mensalidade sugerido para a data: matrícula de out–dez começa em janeiro,
+ * de abr–jun começa em julho; nos outros meses, o próprio mês. O vendedor pode trocar na tela.
+ */
+export const defaultStartMonth = (date: Date = new Date()): number => {
+  const m = date.getMonth() + 1;
+  if (m >= 10) return 1;
+  if (m >= 4 && m <= 6) return 7;
+  return m;
+};
+
+const monthAt = (start: number, offset: number) => MONTH_NAMES[(((start - 1 + offset) % 12) + 12) % 12];
+const joinPt = (items: string[]) =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
+
+/**
+ * Bloco "com e sem Parcela Leve" mês a mês. Usa a Parcela Leve da cotação (ou 3, se não houver);
+ * curso sem Parcela Leve (ex.: Medicina) mostra só o "sem".
+ *   *Com Parcela Leve*
+ *   Os 3 primeiros meses *R$ 79,00* cada (Janeiro, Fevereiro e Março)
+ *   Aí de Abril a Junho vai pagar *R$ 1.191,96*
+ *   E de Julho ao fim do curso vai pagar *R$ 1.191,96*
+ */
+export const comparisonText = (quote: Quote, startMonth: number): string => {
+  const { offer, extra } = quote;
+  const start = startMonth >= 1 && startMonth <= 12 ? Math.round(startMonth) : 1;
+  const total = durationMonths(offer);
+  const lines: string[] = [];
+
+  const plMonths = quote.parcelaLeve?.months ?? COMPARISON_DEFAULT_PARCELA_LEVE;
+  const withPl = parcelaLeveAvailable(offer) ? computeQuote(offer, { extra, parcelaLeveMonths: plMonths }) : null;
+  const pl = withPl?.parcelaLeve;
+  if (withPl && pl && withPl.afterParcelaLeve) {
+    const after = withPl.afterParcelaLeve;
+    const names = Array.from({ length: pl.months }, (_, i) => monthAt(start, i));
+    lines.push('*Com Parcela Leve*');
+    lines.push(pl.months === 1
+      ? `O primeiro mês *${formatBRL(pl.entry)}* (${names[0]})`
+      : `Os ${pl.months} primeiros meses *${formatBRL(pl.entry)}* cada (${joinPt(names)})`);
+    const firstRest = after.firstSemester ?? after.continuous;
+    if (firstRest !== null && pl.months < 6) {
+      const range = pl.months === 5 ? `em ${monthAt(start, 5)}` : `de ${monthAt(start, pl.months)} a ${monthAt(start, 5)}`;
+      lines.push(`Aí ${range} vai pagar *${formatBRL(firstRest)}*`);
+    }
+    if (after.continuous !== null) lines.push(`E de ${monthAt(start, 6)} ao fim do curso vai pagar *${formatBRL(after.continuous)}*`);
+    lines.push('');
+    lines.push('*Sem Parcela Leve*');
+  }
+
+  const without = computeQuote(offer, { extra });
+  const first = without.firstSemester ?? without.continuous;
+  const short = total !== null && total <= 6;
+  if (first !== null) {
+    lines.push(short
+      ? `*${formatBRL(first)}* por mês (de ${monthAt(start, 0)} a ${monthAt(start, (total ?? 6) - 1)})`
+      : `*${formatBRL(first)}* nos 6 primeiros meses (de ${monthAt(start, 0)} a ${monthAt(start, 5)})`);
+  }
+  if (!short && without.continuous !== null) {
+    lines.push(`*${formatBRL(without.continuous)}* no restante do curso (de ${monthAt(start, 6)} ao fim)`);
+  }
+  return lines.join('\n');
+};
+
 /** Variáveis aceitas no modelo, com a explicação mostrada na tela. */
 export const TEMPLATE_VARIABLES: Array<{ name: string; help: string }> = [
   { name: 'saudacao', help: '"Olá, Maria!" (ou "Olá!" sem nome)' },
@@ -551,12 +639,15 @@ export const TEMPLATE_VARIABLES: Array<{ name: string; help: string }> = [
   { name: 'bolsa_extra', help: 'linha da bolsa extra (some se não houver)' },
   { name: 'parcela_leve', help: 'explicação da Parcela Leve (some se não houver)' },
   { name: 'valor_parcela_leve', help: 'valor de cada parcela da diluição' },
+  { name: 'comparativo', help: 'com e sem Parcela Leve, mês a mês' },
   { name: 'vendedor', help: 'seu nome' },
 ];
 
 export interface MessageContext {
   candidateName?: string;
   sellerName?: string;
+  /** Mês (1–12) da 1ª mensalidade, para o {comparativo}. Padrão: defaultStartMonth(). */
+  startMonth?: number;
 }
 
 const firstName = (name: string) => clean(name).split(' ')[0] ?? '';
@@ -615,6 +706,7 @@ export const messageVariables = (quote: Quote, ctx: MessageContext = {}): Record
     bolsa_extra: extraLine,
     parcela_leve: parcelaLeveLine,
     valor_parcela_leve: pl ? formatBRL(pl.installment) : '',
+    comparativo: comparisonText(quote, ctx.startMonth ?? defaultStartMonth()),
     vendedor: clean(ctx.sellerName),
   };
 };

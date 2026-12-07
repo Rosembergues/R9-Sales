@@ -111,3 +111,16 @@ test('botão de tabela antiga pede para recomeçar', () => {
 test('sem tabela, avisa em vez de quebrar', () => {
   assert.match((handleIncoming({ type: 'text', text: 'direito' }, null)[0] as { body: string }).body, /ainda não foi carregada/);
 });
+
+test('opção "Com e sem (mês a mês)" manda o texto com os dois jeitos', () => {
+  let out = tap(pickByTitle(say('direito'), 'Manhã'));
+  out = tap(pickByTitle(out, 'Vestibular'));
+  out = tap(pickByTitle(out, 'Com e sem'));
+  const body = (out[0] as { body: string }).body;
+  // Direito: 2164,52 × 40% = 865,81; + 109,76 = 975,57
+  assert.match(body, /\*Com Parcela Leve\*/);
+  assert.match(body, /Os 3 primeiros meses \*R\$\s79,00\* cada/);
+  assert.match(body, /ao fim do curso vai pagar \*R\$\s975,57\*/);
+  assert.match(body, /\*Sem Parcela Leve\*/);
+  assert.match(body, /\*R\$\s865,81\* nos 6 primeiros meses/);
+});

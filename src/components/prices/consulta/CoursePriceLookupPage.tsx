@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, GraduationCap, Loader2, RotateCcw, Search, Settings2, X } from 'lucide-react';
 import {
+  MONTH_NAMES,
   PARCELA_LEVE_OPTIONS,
   type IngressKey,
   discountOf,
@@ -505,6 +506,46 @@ const MessageCard: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => (
         </p>
       </div>
     </div>
+
+    <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+      <div role="radiogroup" aria-label="Estilo do texto">
+        <span className={label}>Estilo do texto</span>
+        <div className="grid grid-cols-2 gap-2">
+          {([['padrao', 'Padrão'], ['comparativo', 'Mês a mês']] as const).map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={st.messageStyle === value}
+              onClick={() => st.setMessageStyle(value)}
+              className={`min-h-11 rounded-xl text-sm font-semibold border-2 cursor-pointer ${
+                st.messageStyle === value ? 'bg-[#0052cc] border-[#0052cc] text-white' : 'bg-white border-gray-200 text-slate-700'
+              }`}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </div>
+      {st.messageStyle === 'comparativo' && (
+        <div>
+          <label htmlFor="mes-inicio" className={label}>1ª mensalidade em</label>
+          <select
+            id="mes-inicio"
+            value={st.startMonth}
+            onChange={e => st.setStartMonth(Number(e.target.value))}
+            className="w-full sm:w-44 h-11 px-3 rounded-xl border border-gray-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0052cc]/40"
+          >
+            {MONTH_NAMES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+          </select>
+        </div>
+      )}
+    </div>
+    {st.messageStyle === 'comparativo' && (
+      <p className="text-[11px] text-slate-500 -mt-1">
+        Mostra com e sem Parcela Leve{st.canParcelaLeve ? ` (Parcela Leve ${st.parcelaLeveMonths || 3})` : ' (este curso não tem Parcela Leve)'}.
+      </p>
+    )}
 
     <div>
       <div className="flex items-center justify-between mb-1.5">

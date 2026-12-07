@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import {
+  COMPARISON_DEFAULT_PARCELA_LEVE,
+  COMPARISON_MESSAGE_TEMPLATE,
   DEFAULT_MESSAGE_TEMPLATE,
   type BonusScope,
+  type MessageStyle,
+  defaultStartMonth,
   type ExtraBonus,
   type ParsedCoursePriceSheet,
   type Selection,
@@ -100,9 +104,20 @@ export function useCoursePriceLookup() {
   // Mensagem
   const [candidateName, setCandidateName] = useState('');
   const [phone, setPhone] = useState('');
+  // Estilo do texto: padrão (modelo da equipe) ou mês a mês com e sem Parcela Leve.
+  const [messageStyle, setMessageStyleRaw] = useState<MessageStyle>('padrao');
+  const [startMonth, setStartMonth] = useState(() => defaultStartMonth());
+  const setMessageStyle = (style: MessageStyle) => {
+    setMessageStyleRaw(style);
+    // O comparativo precisa de uma Parcela Leve: sem escolha, usa a 3.
+    if (style === 'comparativo' && parcelaLeveMonths === 0) setParcelaLeveMonths(COMPARISON_DEFAULT_PARCELA_LEVE);
+  };
   const generatedMessage = useMemo(
-    () => (quote ? renderMessage(template, quote, { candidateName, sellerName: currentUser?.name }) : ''),
-    [quote, template, candidateName, currentUser?.name],
+    () => (quote
+      ? renderMessage(messageStyle === 'comparativo' ? COMPARISON_MESSAGE_TEMPLATE : template, quote,
+        { candidateName, sellerName: currentUser?.name, startMonth })
+      : ''),
+    [quote, template, messageStyle, startMonth, candidateName, currentUser?.name],
   );
   // O vendedor pode ajustar o texto à mão; qualquer mudança nas escolhas refaz o texto.
   const [editedMessage, setEditedMessage] = useState<string | null>(null);
@@ -206,6 +221,7 @@ export function useCoursePriceLookup() {
     extraInvalid: extraEnabled && extraPct.trim() !== '' && !extraValid,
     // mensagem
     candidateName, setCandidateName, phone, setPhone, phoneInvalid, phoneDigits,
+    messageStyle, setMessageStyle, startMonth, setStartMonth,
     message, setEditedMessage, messageEdited: editedMessage !== null, resetMessage: () => setEditedMessage(null),
     whatsappUrl, copyMessage, copied,
     // atualização (admin)

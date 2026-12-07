@@ -1,4 +1,6 @@
 import {
+  COMPARISON_DEFAULT_PARCELA_LEVE,
+  COMPARISON_MESSAGE_TEMPLATE,
   DEFAULT_MESSAGE_TEMPLATE,
   INGRESS_TYPES,
   PARCELA_LEVE_OPTIONS,
@@ -47,6 +49,8 @@ export type Outgoing =
   | { kind: 'list'; body: string; button: string; rows: Array<{ id: string; title: string; description?: string }> };
 
 const LIST_MAX = 10;
+/** Valor de "pl" no estado para o texto mês a mês, com e sem Parcela Leve. */
+const COMPARE = 4;
 const PAGE_SIZE = 9; // 9 cursos + "Ver mais"
 
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
@@ -60,7 +64,7 @@ const tableTag = (table: BotTable) => table.id.replace(/[^a-z0-9]/gi, '').slice(
 
 interface State {
   sel: Selection;
-  /** -1 = ainda não perguntado; 0 = sem; 1–3 = meses. */
+  /** -1 = ainda não perguntado; 0 = sem; 1–3 = meses; 4 = mês a mês, com e sem (Parcela Leve 3). */
   pl: number;
 }
 
@@ -100,7 +104,7 @@ const decodeState = (table: BotTable, id: string): State | null => {
       sel.ingress = p[6] as IngressKey;
     }
     const pl = p[7] === '-' ? -1 : Number(p[7]);
-    if (!Number.isInteger(pl) || pl < -1 || pl > 3) return null;
+    if (!Number.isInteger(pl) || pl < -1 || pl > COMPARE) return null;
     return { sel, pl };
   } catch {
     return null;
@@ -213,14 +217,23 @@ const nextStep = (table: BotTable, raw: State): Outgoing[] => {
           : `${n}× R$ 79, depois ${formatBRL(after ?? null)}/mês`,
       };
     });
+    rows.push({
+      id: encodeState(table, { sel, pl: COMPARE }),
+      title: 'Com e sem (mês a mês)',
+      description: `Os dois jeitos, com o nome dos meses (Parcela Leve ${COMPARISON_DEFAULT_PARCELA_LEVE})`,
+    });
     return [{ kind: 'list', body: `${header(sel)}\n\nVai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: 'Escolher', rows }];
   }
   return finalMessages(table, offer, { sel, pl: Math.max(0, st.pl) });
 };
 
 const finalMessages = (table: BotTable, offer: CourseOffer, st: State): Outgoing[] => {
-  const quote = computeQuote(offer, { parcelaLeveMonths: st.pl });
-  const text = renderMessage(table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE, quote);
+  const compare = st.pl === COMPARE;
+  const quote = computeQuote(offer, { parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl });
+  const template = compare
+    ? COMPARISON_MESSAGE_TEMPLATE
+    : table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE;
+  const text = renderMessage(template, quote);
   const buttons = [NEW_QUERY_BUTTON];
   if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: 'Mudar Parcela Leve' });
   return [

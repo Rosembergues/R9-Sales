@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  COMPARISON_MESSAGE_TEMPLATE,
+  comparisonText,
   computeParcelaLeve,
+  defaultStartMonth,
   computeQuote,
   findOffer,
   findOfferByText,
@@ -185,4 +188,43 @@ test('Parcela Leve com 1º semestre diferente e bolsa extra', () => {
   // 535,30 integral, 48 meses → (535,30 − 79) ÷ 47 = 9,71; 159 e 199 com 10% → 143,10 e 179,10
   assert.equal(q.parcelaLeve?.installment, 9.71);
   assert.deepEqual(q.afterParcelaLeve, { firstSemester: 152.81, continuous: 188.81 });
+});
+
+test('texto mês a mês: com e sem Parcela Leve, com o nome dos meses', () => {
+  const pres = findOffer(parsed.offers, normalizeSelection(parsed.offers, { course: 'ADMINISTRACAO', shift: 'MANHÃ' }))!;
+  // Sem Parcela Leve escolhida, o comparativo usa a 3: (1622,91 − 79) × 3 ÷ 45 = 102,93 → 649,16 + 102,93
+  // (formatBRL usa espaço não separável depois do R$)
+  assert.equal(comparisonText(computeQuote(pres), 1).replace(/ /g, ' '), [
+    '*Com Parcela Leve*',
+    'Os 3 primeiros meses *R$ 79,00* cada (Janeiro, Fevereiro e Março)',
+    'Aí de Abril a Junho vai pagar *R$ 752,09*',
+    'E de Julho ao fim do curso vai pagar *R$ 752,09*',
+    '',
+    '*Sem Parcela Leve*',
+    '*R$ 649,16* nos 6 primeiros meses (de Janeiro a Junho)',
+    '*R$ 649,16* no restante do curso (de Julho ao fim)',
+  ].join('\n'));
+  // Parcela Leve 1 escolhida, começando em agosto: os meses dão a volta no ano.
+  const pl1 = comparisonText(computeQuote(pres, { parcelaLeveMonths: 1 }), 8);
+  assert.match(pl1, /O primeiro mês \*R\$\s79,00\* \(Agosto\)/);
+  assert.match(pl1, /Aí de Setembro a Janeiro vai pagar/);
+  assert.match(pl1, /E de Fevereiro ao fim do curso/);
+});
+
+test('texto mês a mês com 1º semestre diferente e no modelo completo', () => {
+  const ead = findOffer(parsed.offers, normalizeSelection(parsed.offers, { course: 'ADMINISTRACAO', shift: 'VIRTUAL' }))!;
+  const text = renderMessage(COMPARISON_MESSAGE_TEMPLATE, computeQuote(ead, { parcelaLeveMonths: 2 }), { candidateName: 'ana', startMonth: 1 });
+  // 159 no 1º semestre e 199 depois; parcela (535,30 − 79) × 2 ÷ 46 = 19,84
+  assert.match(text, /Olá, Ana!/);
+  assert.match(text, /Os 2 primeiros meses \*R\$\s79,00\* cada \(Janeiro e Fevereiro\)/);
+  assert.match(text, /Aí de Março a Junho vai pagar \*R\$\s178,84\*/);
+  assert.match(text, /E de Julho ao fim do curso vai pagar \*R\$\s218,84\*/);
+  assert.match(text, /\*R\$\s159,00\* nos 6 primeiros meses/);
+  assert.match(text, /\*R\$\s199,00\* no restante do curso/);
+});
+
+test('mês da 1ª mensalidade sugerido pela data', () => {
+  assert.equal(defaultStartMonth(new Date(2026, 11, 7)), 1); // dezembro → janeiro
+  assert.equal(defaultStartMonth(new Date(2027, 4, 10)), 7); // maio → julho
+  assert.equal(defaultStartMonth(new Date(2027, 1, 10)), 2); // fevereiro → fevereiro
 });

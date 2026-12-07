@@ -146,6 +146,75 @@ Seguem os valores do curso que conversamos:
 {parcela_leve}
 
 Ficou com alguma d\xFAvida? Posso garantir essa condi\xE7\xE3o para voc\xEA agora mesmo!`;
+var COMPARISON_MESSAGE_TEMPLATE = `{saudacao} Tudo bem? \u{1F60A}
+
+Seguem os valores do curso que conversamos:
+
+\u{1F393} *{curso}* ({grau})
+\u{1F4CD} {unidade}
+\u{1F552} {modalidade} \xB7 {turno}
+\u23F3 Dura\xE7\xE3o: {duracao}
+
+{comparativo}
+{bolsa_extra}
+
+Ficou com alguma d\xFAvida? Posso garantir essa condi\xE7\xE3o para voc\xEA agora mesmo!`;
+var MONTH_NAMES = [
+  "Janeiro",
+  "Fevereiro",
+  "Mar\xE7o",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro"
+];
+var COMPARISON_DEFAULT_PARCELA_LEVE = 3;
+var defaultStartMonth = (date = /* @__PURE__ */ new Date()) => {
+  const m = date.getMonth() + 1;
+  if (m >= 10) return 1;
+  if (m >= 4 && m <= 6) return 7;
+  return m;
+};
+var monthAt = (start, offset) => MONTH_NAMES[((start - 1 + offset) % 12 + 12) % 12];
+var joinPt = (items) => items.length <= 1 ? items[0] ?? "" : `${items.slice(0, -1).join(", ")} e ${items[items.length - 1]}`;
+var comparisonText = (quote, startMonth) => {
+  const { offer, extra } = quote;
+  const start = startMonth >= 1 && startMonth <= 12 ? Math.round(startMonth) : 1;
+  const total = durationMonths(offer);
+  const lines = [];
+  const plMonths = quote.parcelaLeve?.months ?? COMPARISON_DEFAULT_PARCELA_LEVE;
+  const withPl = parcelaLeveAvailable(offer) ? computeQuote(offer, { extra, parcelaLeveMonths: plMonths }) : null;
+  const pl = withPl?.parcelaLeve;
+  if (withPl && pl && withPl.afterParcelaLeve) {
+    const after = withPl.afterParcelaLeve;
+    const names = Array.from({ length: pl.months }, (_, i) => monthAt(start, i));
+    lines.push("*Com Parcela Leve*");
+    lines.push(pl.months === 1 ? `O primeiro m\xEAs *${formatBRL(pl.entry)}* (${names[0]})` : `Os ${pl.months} primeiros meses *${formatBRL(pl.entry)}* cada (${joinPt(names)})`);
+    const firstRest = after.firstSemester ?? after.continuous;
+    if (firstRest !== null && pl.months < 6) {
+      const range = pl.months === 5 ? `em ${monthAt(start, 5)}` : `de ${monthAt(start, pl.months)} a ${monthAt(start, 5)}`;
+      lines.push(`A\xED ${range} vai pagar *${formatBRL(firstRest)}*`);
+    }
+    if (after.continuous !== null) lines.push(`E de ${monthAt(start, 6)} ao fim do curso vai pagar *${formatBRL(after.continuous)}*`);
+    lines.push("");
+    lines.push("*Sem Parcela Leve*");
+  }
+  const without = computeQuote(offer, { extra });
+  const first = without.firstSemester ?? without.continuous;
+  const short = total !== null && total <= 6;
+  if (first !== null) {
+    lines.push(short ? `*${formatBRL(first)}* por m\xEAs (de ${monthAt(start, 0)} a ${monthAt(start, (total ?? 6) - 1)})` : `*${formatBRL(first)}* nos 6 primeiros meses (de ${monthAt(start, 0)} a ${monthAt(start, 5)})`);
+  }
+  if (!short && without.continuous !== null) {
+    lines.push(`*${formatBRL(without.continuous)}* no restante do curso (de ${monthAt(start, 6)} ao fim)`);
+  }
+  return lines.join("\n");
+};
 var firstName = (name) => clean(name).split(" ")[0] ?? "";
 var messageVariables = (quote, ctx = {}) => {
   const { offer, extra } = quote;
@@ -190,6 +259,7 @@ var messageVariables = (quote, ctx = {}) => {
     bolsa_extra: extraLine,
     parcela_leve: parcelaLeveLine,
     valor_parcela_leve: pl ? formatBRL(pl.installment) : "",
+    comparativo: comparisonText(quote, ctx.startMonth ?? defaultStartMonth()),
     vendedor: clean(ctx.sellerName)
   };
 };
@@ -213,6 +283,7 @@ var renderMessage = (template, quote, ctx = {}) => renderTemplate(template || DE
 
 // src/lib/whatsappBot.ts
 var LIST_MAX = 10;
+var COMPARE = 4;
 var PAGE_SIZE = 9;
 var cut = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
 var normalize2 = (v) => stripAccents(v).replace(/\s+/g, " ").trim().toUpperCase();
@@ -256,7 +327,7 @@ var decodeState = (table, id) => {
       sel.ingress = p[6];
     }
     const pl = p[7] === "-" ? -1 : Number(p[7]);
-    if (!Number.isInteger(pl) || pl < -1 || pl > 3) return null;
+    if (!Number.isInteger(pl) || pl < -1 || pl > COMPARE) return null;
     return { sel, pl };
   } catch {
     return null;
@@ -362,6 +433,11 @@ Qual a *forma de ingresso*?`,
         description: n === 0 ? `${formatBRL(base.firstPayment)}/m\xEAs desde o in\xEDcio` : `${n}\xD7 R$ 79, depois ${formatBRL(after ?? null)}/m\xEAs`
       };
     });
+    rows.push({
+      id: encodeState(table, { sel, pl: COMPARE }),
+      title: "Com e sem (m\xEAs a m\xEAs)",
+      description: `Os dois jeitos, com o nome dos meses (Parcela Leve ${COMPARISON_DEFAULT_PARCELA_LEVE})`
+    });
     return [{ kind: "list", body: `${header(sel)}
 
 Vai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: "Escolher", rows }];
@@ -369,8 +445,10 @@ Vai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: "Escolher"
   return finalMessages(table, offer, { sel, pl: Math.max(0, st.pl) });
 };
 var finalMessages = (table, offer, st) => {
-  const quote = computeQuote(offer, { parcelaLeveMonths: st.pl });
-  const text = renderMessage(table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE, quote);
+  const compare = st.pl === COMPARE;
+  const quote = computeQuote(offer, { parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl });
+  const template = compare ? COMPARISON_MESSAGE_TEMPLATE : table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE;
+  const text = renderMessage(template, quote);
   const buttons = [NEW_QUERY_BUTTON];
   if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: "Mudar Parcela Leve" });
   return [
