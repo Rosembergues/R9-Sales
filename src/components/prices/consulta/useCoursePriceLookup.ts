@@ -10,6 +10,7 @@ import {
   findOffer,
   normalizeBrPhone,
   normalizeSelection,
+  parcelaLeveAvailable,
   optionsFor,
   renderMessage,
   whatsappLink,
@@ -86,11 +87,15 @@ export function useCoursePriceLookup() {
 
   const extraPctNumber = Number(extraPct.replace(',', '.'));
   const extraValid = extraEnabled && Number.isFinite(extraPctNumber) && extraPctNumber > 0 && extraPctNumber < 100;
+  // Parcela Leve: 0 = sem; 1, 2 ou 3 primeiras mensalidades por R$ 79.
+  const [parcelaLeveMonths, setParcelaLeveMonths] = useState(0);
+  const canParcelaLeve = offer ? parcelaLeveAvailable(offer) : false;
+
   const quote = useMemo(() => {
     if (!offer) return null;
     const extra: ExtraBonus | null = extraValid ? { pct: extraPctNumber / 100, name: extraName, scope: extraScope } : null;
-    return computeQuote(offer, extra);
-  }, [offer, extraValid, extraPctNumber, extraName, extraScope]);
+    return computeQuote(offer, { extra, parcelaLeveMonths: canParcelaLeve ? parcelaLeveMonths : 0 });
+  }, [offer, extraValid, extraPctNumber, extraName, extraScope, canParcelaLeve, parcelaLeveMonths]);
 
   // Mensagem
   const [candidateName, setCandidateName] = useState('');
@@ -197,6 +202,7 @@ export function useCoursePriceLookup() {
     selection, setSelection, clearSelection, options, offer, quote,
     // bolsa extra
     extraEnabled, toggleExtra, extraPct, setExtraPct, extraName, setExtraName, extraScope, setExtraScope,
+    parcelaLeveMonths, setParcelaLeveMonths, canParcelaLeve,
     extraInvalid: extraEnabled && extraPct.trim() !== '' && !extraValid,
     // mensagem
     candidateName, setCandidateName, phone, setPhone, phoneInvalid, phoneDigits,

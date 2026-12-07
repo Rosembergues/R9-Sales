@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, GraduationCap, Loader2, RotateCcw, Search, Settings2, X } from 'lucide-react';
 import {
+  PARCELA_LEVE_OPTIONS,
   type IngressKey,
   discountOf,
   formatBRL,
@@ -282,6 +283,8 @@ const ChipGroup: React.FC<ChipGroupProps> = ({ title, values, selected, format, 
 const QuoteCard: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
   const quote = st.quote!;
   const { offer } = quote;
+  const pl = quote.parcelaLeve;
+  const after = quote.afterParcelaLeve;
   const changedByExtra = (base: number | null, value: number | null) => quote.extra && base !== null && value !== null && base !== value;
   const firstBase = quote.base.firstSemester ?? (quote.extra?.scope === 'first' ? quote.base.continuous : null);
 
@@ -289,10 +292,10 @@ const QuoteCard: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
     <section className={`${card} p-4 space-y-4`} aria-label="Valores">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className={label}>Primeira mensalidade</p>
+          <p className={label}>{pl ? (pl.months === 1 ? '1ª mensalidade' : `${pl.months} primeiras mensalidades`) : 'Primeira mensalidade'}</p>
           <p className="text-3xl font-black text-slate-900 font-['Space_Grotesk'] leading-none">{formatBRL(quote.firstPayment)}</p>
           <p className="text-xs text-emerald-700 font-semibold mt-1.5">
-            {formatPct(discountOf(quote.firstPayment, quote.fullPrice))} de desconto
+            {pl ? `Parcela Leve ${pl.months}` : `${formatPct(discountOf(quote.firstPayment, quote.fullPrice))} de desconto`}
           </p>
         </div>
         <div className="text-right">
@@ -301,7 +304,57 @@ const QuoteCard: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
         </div>
       </div>
 
+      {st.canParcelaLeve && (
+        <div role="radiogroup" aria-label="Parcela Leve">
+          <span className={label}>Parcela Leve <span className="normal-case font-medium">(R$ 79 nas primeiras)</span></span>
+          <div className="grid grid-cols-4 gap-2">
+            {[0, ...PARCELA_LEVE_OPTIONS].map(n => {
+              const active = st.parcelaLeveMonths === n;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => st.setParcelaLeveMonths(n)}
+                  className={`min-h-11 rounded-xl text-sm font-semibold border-2 cursor-pointer ${
+                    active ? 'bg-[#0052cc] border-[#0052cc] text-white' : 'bg-white border-gray-200 text-slate-700'
+                  }`}
+                >
+                  {n === 0 ? 'Sem' : n}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {pl && after && (
+        <dl className="rounded-xl bg-amber-50 border border-amber-200/70 divide-y divide-amber-200/70 text-sm">
+          <div className="flex items-center justify-between px-3.5 py-2.5">
+            <dt className="text-slate-700">{pl.months === 1 ? '1ª mensalidade' : `Mensalidades 1 a ${pl.months}`}</dt>
+            <dd className="font-bold text-slate-900">{formatBRL(pl.entry)}</dd>
+          </div>
+          {after.firstSemester !== null && (
+            <div className="flex items-center justify-between px-3.5 py-2.5">
+              <dt className="text-slate-700">Demais meses do 1º semestre</dt>
+              <dd className="font-bold text-slate-900">{formatBRL(after.firstSemester)}</dd>
+            </div>
+          )}
+          {after.continuous !== null && (
+            <div className="flex items-center justify-between px-3.5 py-2.5">
+              <dt className="text-slate-700">{after.firstSemester !== null ? 'Demais semestres' : 'Demais mensalidades'}</dt>
+              <dd className="font-bold text-slate-900">{formatBRL(after.continuous)}</dd>
+            </div>
+          )}
+          <p className="px-3.5 py-2 text-[11px] text-slate-600">
+            Diferença de {formatBRL(pl.diluted)} em {pl.installments} parcelas de <b>{formatBRL(pl.installment)}</b>, somadas a cada mensalidade (sem juros, corrigidas pelo IPCA).
+          </p>
+        </dl>
+      )}
+
       <dl className="rounded-xl bg-slate-50 divide-y divide-slate-200/70 text-sm">
+        {pl && <p className="px-3.5 pt-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">Sem Parcela Leve</p>}
         {quote.firstSemester !== null && (
           <div className="flex items-center justify-between px-3.5 py-2.5">
             <dt className="text-slate-600">1º semestre</dt>

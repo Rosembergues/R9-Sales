@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeParcelaLeve,
   computeQuote,
   findOffer,
   findOfferByText,
@@ -147,4 +148,41 @@ test('nomes com acento e siglas para o texto do candidato', () => {
   assert.equal(titleCase('GOVERNANCA DE IA & AUDITORIA ALGORITMICA'), 'Governança de IA & Auditoria Algorítmica');
   assert.equal(titleCase('POLO R9 - TAQUARA - RJ'), 'Polo R9 - Taquara - RJ');
   assert.equal(titleCase('MANHÃ'), 'Manhã');
+});
+
+test('Parcela Leve: fórmula do regulamento (item 9.4)', () => {
+  // Exemplo do próprio regulamento: integral R$ 500, 48 meses, Parcela Leve 3.
+  const reg = computeParcelaLeve(500, 48, 3)!;
+  assert.equal(reg.diluted, 1263);
+  assert.equal(reg.installments, 45);
+  assert.equal(reg.installment, 28.07);
+  // Direito: integral R$ 2.164,52, 60 meses; o site mostra R$ 109,76 na Parcela Leve 3.
+  assert.equal(computeParcelaLeve(2164.52, 60, 1)!.installment, 35.35);
+  assert.equal(computeParcelaLeve(2164.52, 60, 2)!.installment, 71.91);
+  assert.equal(computeParcelaLeve(2164.52, 60, 3)!.installment, 109.76);
+  assert.equal(computeParcelaLeve(2164.52, 60, 0), null);
+});
+
+test('Parcela Leve na cotação: R$ 79 no início, parcela somada depois', () => {
+  const pres = findOffer(parsed.offers, normalizeSelection(parsed.offers, { course: 'ADMINISTRACAO', shift: 'MANHÃ' }))!;
+  // 1622,91 integral, 8 semestres = 48 meses, 60% CT → 649,16
+  const q = computeQuote(pres, { parcelaLeveMonths: 2 });
+  assert.equal(q.firstPayment, 79);
+  assert.equal(q.parcelaLeve?.installment, 67.13); // (1622,91 − 79) × 2 ÷ 46
+  assert.equal(q.afterParcelaLeve?.continuous, 716.29); // 649,16 + 67,13
+  assert.equal(q.continuous, 649.16); // valor sem a parcela continua disponível
+  const text = renderMessage('', q);
+  assert.match(text, /2 primeiras mensalidades: \*R\$\s79,00\*/);
+  assert.match(text, /Demais mensalidades: \*R\$\s716,29\*/);
+  assert.match(text, /diluída em 46 parcelas de R\$\s67,13/);
+  // Sem Parcela Leve, nenhuma linha dela no texto.
+  assert.doesNotMatch(renderMessage('', computeQuote(pres)), /Parcela Leve/);
+});
+
+test('Parcela Leve com 1º semestre diferente e bolsa extra', () => {
+  const ead = findOffer(parsed.offers, normalizeSelection(parsed.offers, { course: 'ADMINISTRACAO', shift: 'VIRTUAL' }))!;
+  const q = computeQuote(ead, { parcelaLeveMonths: 1, extra: { pct: 0.1, name: 'B', scope: 'all' } });
+  // 535,30 integral, 48 meses → (535,30 − 79) ÷ 47 = 9,71; 159 e 199 com 10% → 143,10 e 179,10
+  assert.equal(q.parcelaLeve?.installment, 9.71);
+  assert.deepEqual(q.afterParcelaLeve, { firstSemester: 152.81, continuous: 188.81 });
 });

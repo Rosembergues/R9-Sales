@@ -23,7 +23,7 @@ import { stripAccents } from './text';
 /** Formas de ingresso = colunas OFERTA ... da planilha. Rótulos editáveis aqui. */
 export const INGRESS_TYPES = [
   { key: 'VEST', column: 'OFERTA VEST', label: 'Vestibular' },
-  { key: 'MSV', column: 'OFERTA MSV', label: 'MSV' },
+  { key: 'MSV', column: 'OFERTA MSV', label: 'Segunda graduação' },
   { key: 'TE', column: 'OFERTA TE', label: 'Transferência externa' },
   { key: 'REAB', column: 'OFERTA REAB', label: 'Reabertura' },
 ] as const;
@@ -359,6 +359,52 @@ export interface ExtraBonus {
   scope: BonusScope;
 }
 
+// ---------------------------------------------------------------------------
+// Parcela Leve (regulamento 26.1)
+// ---------------------------------------------------------------------------
+
+/** Valor pago nos meses com Parcela Leve. */
+export const PARCELA_LEVE_ENTRY = 79;
+export const PARCELA_LEVE_OPTIONS = [1, 2, 3] as const;
+export type ParcelaLeveMonths = 0 | (typeof PARCELA_LEVE_OPTIONS)[number];
+
+export interface ParcelaLeve {
+  /** Quantas das primeiras mensalidades saem por R$ 79 (1, 2 ou 3). */
+  months: number;
+  entry: number;
+  /** Diferença diluída: (integral − 79) × meses. */
+  diluted: number;
+  /** Quantidade de parcelas da diluição: duração em meses − meses com oferta. */
+  installments: number;
+  /** Parcela somada a cada mensalidade seguinte: diluído ÷ parcelas. */
+  installment: number;
+}
+
+/** Duração do curso em meses (a planilha traz semestres). */
+export const durationMonths = (offer: Pick<CourseOffer, 'durationSemesters'>): number | null =>
+  offer.durationSemesters && offer.durationSemesters > 0 ? Math.round(offer.durationSemesters * 6) : null;
+
+/** Medicina não tem Parcela Leve; sem duração não dá para calcular; integral precisa ser maior que R$ 79. */
+export const parcelaLeveAvailable = (offer: CourseOffer): boolean =>
+  normalize(offer.courseName) !== 'MEDICINA' && (durationMonths(offer) ?? 0) > 6 && offer.fullPrice > PARCELA_LEVE_ENTRY;
+
+/**
+ * Regulamento, item 9.4: parcela = (integral − 79) × meses ÷ (duração em meses − meses).
+ * Ex.: Direito, integral R$ 2.164,52, 60 meses, Parcela Leve 3 → 2.085,52 × 3 ÷ 57 = R$ 109,76.
+ * A parcela é sobre a mensalidade INTEGRAL (sem bolsa) e é somada às mensalidades seguintes.
+ */
+export const computeParcelaLeve = (fullPrice: number, totalMonths: number, months: number): ParcelaLeve | null => {
+  if (!(months > 0) || !(totalMonths > months) || !(fullPrice > PARCELA_LEVE_ENTRY)) return null;
+  const diluted = round2((fullPrice - PARCELA_LEVE_ENTRY) * months);
+  const installments = totalMonths - months;
+  return { months, entry: PARCELA_LEVE_ENTRY, diluted, installments, installment: round2(diluted / installments) };
+};
+
+export interface QuoteOptions {
+  extra?: ExtraBonus | null;
+  parcelaLeveMonths?: number;
+}
+
 export interface Quote {
   offer: CourseOffer;
   fullPrice: number;
@@ -371,6 +417,10 @@ export interface Quote {
   /** Valores antes da bolsa extra (para mostrar "de/por"). */
   base: { firstSemester: number | null; continuous: number | null };
   extra: ExtraBonus | null;
+  /** Parcela Leve escolhida; os valores acima continuam SEM a parcela (ver withParcelaLeve). */
+  parcelaLeve: ParcelaLeve | null;
+  /** Com Parcela Leve: o que se paga depois dos meses de R$ 79 (mensalidade com bolsa + parcela). */
+  afterParcelaLeve: { firstSemester: number | null; continuous: number | null } | null;
 }
 
 /**
@@ -378,7 +428,9 @@ export interface Quote {
  * scope "first" → só no 1º semestre (se a oferta só tem contínua, o 1º semestre passa a existir);
  * scope "all" → em todas as mensalidades.
  */
-export const computeQuote = (offer: CourseOffer, extra: ExtraBonus | null = null): Quote => {
+export const computeQuote = (offer: CourseOffer, options: QuoteOptions | ExtraBonus | null = null): Quote => {
+  const opts: QuoteOptions = options && 'pct' in options ? { extra: options } : (options ?? {});
+  const extra = opts.extra ?? null;
   const baseFirst = offer.terms.first ? termValue(offer.terms.first, offer.fullPrice) : null;
   const baseCt = offer.terms.ct ? termValue(offer.terms.ct, offer.fullPrice) : null;
   const validExtra = extra && extra.pct > 0 && extra.pct < 1 ? extra : null;
@@ -397,14 +449,24 @@ export const computeQuote = (offer: CourseOffer, extra: ExtraBonus | null = null
   // 1º semestre igual ao contínuo não é condição diferente.
   if (firstSemester !== null && continuous !== null && Math.abs(firstSemester - continuous) < 0.005) firstSemester = null;
 
+  const months = durationMonths(offer);
+  const parcelaLeve = opts.parcelaLeveMonths && months && parcelaLeveAvailable(offer)
+    ? computeParcelaLeve(offer.fullPrice, months, opts.parcelaLeveMonths)
+    : null;
+  const plus = (v: number | null) => (v === null || !parcelaLeve ? v : round2(v + parcelaLeve.installment));
+  // Com Parcela Leve em todos os 6 meses do 1º semestre não sobra mês de 1º semestre com bolsa.
+  const firstAfter = parcelaLeve && parcelaLeve.months < 6 ? plus(firstSemester) : null;
+
   return {
     offer,
     fullPrice: offer.fullPrice,
     firstSemester,
     continuous,
-    firstPayment: firstSemester ?? continuous,
+    firstPayment: parcelaLeve ? parcelaLeve.entry : firstSemester ?? continuous,
     base: { firstSemester: baseFirst, continuous: baseCt },
     extra: validExtra,
+    parcelaLeve,
+    afterParcelaLeve: parcelaLeve ? { firstSemester: firstAfter, continuous: plus(continuous) } : null,
   };
 };
 
@@ -465,6 +527,7 @@ Seguem os valores do curso que conversamos:
 💰 Mensalidade integral: ~{mensalidade_integral}~
 {condicao}
 {bolsa_extra}
+{parcela_leve}
 
 Ficou com alguma dúvida? Posso garantir essa condição para você agora mesmo!`;
 
@@ -486,6 +549,8 @@ export const TEMPLATE_VARIABLES: Array<{ name: string; help: string }> = [
   { name: 'desconto', help: '% de desconto da 1ª mensalidade' },
   { name: 'condicao', help: 'bloco pronto com os valores' },
   { name: 'bolsa_extra', help: 'linha da bolsa extra (some se não houver)' },
+  { name: 'parcela_leve', help: 'explicação da Parcela Leve (some se não houver)' },
+  { name: 'valor_parcela_leve', help: 'valor de cada parcela da diluição' },
   { name: 'vendedor', help: 'seu nome' },
 ];
 
@@ -504,7 +569,19 @@ export const messageVariables = (quote: Quote, ctx: MessageContext = {}): Record
   const nome = name ? name.split(' ').map(w => cap(w.toLowerCase())).join(' ') : '';
 
   const conditionLines: string[] = [];
-  if (quote.firstSemester !== null) {
+  const pl = quote.parcelaLeve;
+  const after = quote.afterParcelaLeve;
+  if (pl && after) {
+    conditionLines.push(pl.months === 1
+      ? `✅ 1ª mensalidade: *${formatBRL(pl.entry)}*`
+      : `✅ ${pl.months} primeiras mensalidades: *${formatBRL(pl.entry)}*/mês`);
+    if (after.firstSemester !== null) {
+      conditionLines.push(`✅ Demais meses do 1º semestre: *${formatBRL(after.firstSemester)}*/mês`);
+      if (after.continuous !== null) conditionLines.push(`✅ Demais semestres: *${formatBRL(after.continuous)}*/mês`);
+    } else if (after.continuous !== null) {
+      conditionLines.push(`✅ Demais mensalidades: *${formatBRL(after.continuous)}*/mês`);
+    }
+  } else if (quote.firstSemester !== null) {
     conditionLines.push(`✅ 1º semestre: *${formatBRL(quote.firstSemester)}*/mês`);
     if (quote.continuous !== null) conditionLines.push(`✅ Demais semestres: *${formatBRL(quote.continuous)}*/mês`);
   } else if (quote.continuous !== null) {
@@ -513,6 +590,10 @@ export const messageVariables = (quote: Quote, ctx: MessageContext = {}): Record
 
   const extraLine = extra
     ? `🎁 Já inclui ${extra.name.trim() || 'bolsa extra'} de ${formatPct(extra.pct)}${extra.scope === 'first' ? ' no 1º semestre' : ''}`
+    : '';
+
+  const parcelaLeveLine = pl
+    ? `💡 Parcela Leve ${pl.months}: a diferença das ${pl.months === 1 ? 'primeira mensalidade' : `${pl.months} primeiras mensalidades`} é diluída em ${pl.installments} parcelas de ${formatBRL(pl.installment)}, já somadas aos valores acima.`
     : '';
 
   return {
@@ -532,6 +613,8 @@ export const messageVariables = (quote: Quote, ctx: MessageContext = {}): Record
     desconto: formatPct(discountOf(quote.firstPayment, quote.fullPrice)),
     condicao: conditionLines.join('\n'),
     bolsa_extra: extraLine,
+    parcela_leve: parcelaLeveLine,
+    valor_parcela_leve: pl ? formatBRL(pl.installment) : '',
     vendedor: clean(ctx.sellerName),
   };
 };
