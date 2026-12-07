@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCoursePriceSheet } from './coursePrices';
-import { type BotTable, type Outgoing, handleIncoming } from './whatsappBot';
+import { type BotTable, type Outgoing, handleIncoming, parseExtraInput, replyTo } from './whatsappBot';
 
 const HEADER = ['NOME DO CAMPUS', 'COD CURSO', 'NOME DO CURSO', 'TURNO', 'GRAU ACADEMICO', 'MODALIDADE', 'MENSALIDADE INTEGRAL',
   'OFERTA VEST', 'OFERTA MSV', 'OFERTA TE', 'OFERTA REAB', 'DURACAO', 'NOME DA BOLSA NEGOCIACAO', 'BOLSA NEGOCIACAO'];
@@ -172,4 +172,58 @@ test('botão de antes da bolsa extra (ID com 8 partes) continua funcionando', ()
   const id = pickByTitle(say('direito'), 'Manhã'); // ID novo com 10 partes
   const old = id.split(':').slice(0, 8).join(':');
   assert.match((tap(old)[0] as { body: string }).body, /forma de ingresso/);
+});
+
+test('texto digitado da bolsa: percentual e nome', () => {
+  assert.deepEqual(parseExtraInput('15 Bolsa Indicação'), { pct: 15, name: 'Bolsa Indicação' });
+  assert.deepEqual(parseExtraInput('12,5% Convênio Empresa'), { pct: 12.5, name: 'Convênio Empresa' });
+  assert.deepEqual(parseExtraInput('Convênio Empresa - 20%'), { pct: 20, name: 'Convênio Empresa' });
+  assert.deepEqual(parseExtraInput('Bolsa 2026 15%'), { pct: 15, name: 'Bolsa 2026' });
+  assert.deepEqual(parseExtraInput('10'), { pct: 10, name: '' });
+  assert.equal(parseExtraInput('100% de bolsa'), null);
+  assert.equal(parseExtraInput('Bolsa Indicação'), null);
+  // ":" separa as partes do ID dos botões: não pode ficar no nome.
+  assert.equal(parseExtraInput('10% Bolsa: Amigo')!.name, 'Bolsa Amigo');
+});
+
+test('"Digitar % e nome": o bot espera o texto e segue com a bolsa digitada', () => {
+  let out = tap(pickByTitle(say('direito'), 'Manhã'));
+  out = tap(pickByTitle(out, 'Simplificado'));
+  const typeId = pickByTitle(out, '✏️ Digitar');
+  const asked = replyTo({ type: 'reply', id: typeId }, table);
+  checkLimits(asked.messages);
+  assert.match((asked.messages[0] as { body: string }).body, /Digite o \*percentual\*/);
+  assert.ok(asked.pending);
+
+  const typed = replyTo({ type: 'text', text: '15 Bolsa Indicação' }, table, asked.pending!);
+  checkLimits(typed.messages);
+  assert.equal(typed.pending, null);
+  assert.match((typed.messages[0] as { body: string }).body, /A \*Bolsa Indicação\* de \*15%\* vale para/);
+
+  out = tap(pickByTitle(typed.messages, 'Curso todo'));
+  // 865,81 − 15% = 735,94; + 109,76 = 845,70
+  assert.match((out[0] as { body: string }).body, /🎁 Bolsa Indicação de 15% no curso todo/);
+  out = tap(pickByTitle(out, 'Parcela Leve 3'));
+  const body = (out[0] as { body: string }).body;
+  assert.match(body, /Demais mensalidades: \*R\$\s845,70\*/);
+  assert.match(body, /Já inclui Bolsa Indicação de 15%/);
+  // "Mudar Parcela Leve" mantém o nome digitado.
+  assert.match((tap(pickByTitle(out, 'Mudar Parcela Leve'))[0] as { body: string }).body, /Bolsa Indicação de 15%/);
+});
+
+test('esperando a bolsa: "cancelar" volta à lista; texto sem % vira busca de curso', () => {
+  let out = tap(pickByTitle(say('direito'), 'Manhã'));
+  out = tap(pickByTitle(out, 'Simplificado'));
+  const pending = replyTo({ type: 'reply', id: pickByTitle(out, '✏️ Digitar') }, table).pending!;
+
+  const cancel = replyTo({ type: 'text', text: 'Cancelar' }, table, pending);
+  assert.equal(cancel.pending, null);
+  assert.match((cancel.messages[0] as { body: string }).body, /Tem \*bolsa extra\*/);
+
+  const search = replyTo({ type: 'text', text: 'medicina' }, table, pending);
+  assert.equal(search.pending, null);
+  assert.match((search.messages[0] as { body: string }).body, /Medicina/);
+
+  // Sem espera guardada, a resposta não mexe nela.
+  assert.equal(replyTo({ type: 'text', text: 'direito' }, table).pending, undefined);
 });

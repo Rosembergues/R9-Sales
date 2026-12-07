@@ -68,9 +68,9 @@ const tableTag = (table: BotTable) => table.id.replace(/[^a-z0-9]/gi, '').slice(
 
 /**
  * Bolsa extra: "none" = sem; "sheet" = a bolsa negociação da planilha (% e onde vale vêm dela);
- * "pct" = um percentual escolhido na lista (scope vazio = ainda falta dizer onde vale).
+ * "pct" = percentual da lista ou digitado, com nome opcional (scope vazio = ainda falta dizer onde vale).
  */
-type BotExtra = { kind: 'none' } | { kind: 'sheet' } | { kind: 'pct'; pct: number; scope?: BonusScope };
+type BotExtra = { kind: 'none' } | { kind: 'sheet' } | { kind: 'pct'; pct: number; name?: string; scope?: BonusScope };
 
 interface State {
   sel: Selection;
@@ -80,25 +80,45 @@ interface State {
   pl: number;
 }
 
-/** Percentuais oferecidos na lista de bolsa extra. */
-const EXTRA_PCTS = [5, 10, 15, 20, 25, 30, 40, 50];
+/** Percentuais oferecidos na lista de bolsa extra (a lista tem no máximo 10 itens). */
+const EXTRA_PCTS = [5, 10, 15, 20, 25, 30, 50];
+/** Tamanho máximo do nome da bolsa digitado (vai dentro do ID dos botões). */
+const EXTRA_NAME_MAX = 40;
 
-const encodeExtra = (extra?: BotExtra): [string, string] => {
-  if (!extra) return ['-', '-'];
-  if (extra.kind === 'none') return ['0', '-'];
-  if (extra.kind === 'sheet') return ['n', '-'];
-  return [String(extra.pct), extra.scope === 'first' ? 'f' : extra.scope === 'all' ? 'a' : '-'];
+/** Nome da bolsa seguro para ir no ID: sem ":" (separador) nem quebras de linha. */
+const cleanExtraName = (name: string) => cut(name.replace(/[:\r\n]+/g, ' ').replace(/\s+/g, ' ').trim(), EXTRA_NAME_MAX);
+
+const encodeExtra = (extra?: BotExtra): [string, string, string] => {
+  if (!extra) return ['-', '-', ''];
+  if (extra.kind === 'none') return ['0', '-', ''];
+  if (extra.kind === 'sheet') return ['n', '-', ''];
+  return [String(extra.pct), extra.scope === 'first' ? 'f' : extra.scope === 'all' ? 'a' : '-', cleanExtraName(extra.name ?? '')];
 };
 
 /** Undefined = não perguntado; null = inválido. */
-const decodeExtra = (bx: string, bs: string): BotExtra | undefined | null => {
+const decodeExtra = (bx: string, bs: string, name: string): BotExtra | undefined | null => {
   if (bx === '-') return undefined;
   if (bx === '0') return { kind: 'none' };
   if (bx === 'n') return { kind: 'sheet' };
   const pct = Number(bx);
-  if (!Number.isInteger(pct) || pct < 1 || pct > 99) return null;
+  if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) return null;
   if (bs !== '-' && bs !== 'f' && bs !== 'a') return null;
-  return { kind: 'pct', pct, scope: bs === 'f' ? 'first' : bs === 'a' ? 'all' : undefined };
+  return { kind: 'pct', pct, name: name || undefined, scope: bs === 'f' ? 'first' : bs === 'a' ? 'all' : undefined };
+};
+
+/**
+ * Texto digitado com a bolsa extra: o percentual (1 a 99, aceita vírgula e "%") e o resto vira o nome.
+ * "15 Bolsa Indicação", "12,5% Convênio", "Convênio Empresa 20%". Nulo sem percentual válido.
+ */
+export const parseExtraInput = (text: string): { pct: number; name: string } | null => {
+  const num = String.raw`(?<!\d)(\d{1,3}(?:[.,]\d{1,2})?)(?!\d)`;
+  const m = text.match(new RegExp(`${num}\\s*%`)) ?? text.match(new RegExp(num));
+  if (!m || m.index === undefined) return null;
+  const pct = Number(m[1].replace(',', '.'));
+  if (!(pct > 0 && pct < 100)) return null;
+  const rest = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`
+    .replace(/^[\s\-–—,.;:]+|[\s\-–—,.;:]+$/g, '');
+  return { pct: Math.round(pct * 100) / 100, name: cleanExtraName(rest) };
 };
 
 const encodeState = (table: BotTable, st: State): string => {
@@ -113,7 +133,7 @@ const encodeState = (table: BotTable, st: State): string => {
     idx(o0.courses, st.sel.course), idx(o1.shifts, st.sel.shift), idx(o2.modalities, st.sel.modality),
     idx(o3.campuses, st.sel.campus), st.sel.ingress ?? '-', st.pl < 0 ? '-' : String(st.pl),
     ...encodeExtra(st.extra),
-  ].join(':');
+  ].join(':').replace(/:$/, ''); // sem nome de bolsa, o ID fica com 10 partes
 };
 
 /** Nulo quando o ID é de outra tabela ou não faz sentido. */
@@ -121,7 +141,8 @@ const decodeState = (table: BotTable, id: string): State | null => {
   const p = id.split(':');
   // IDs de antes da bolsa extra tinham 8 partes: continuam valendo (bolsa ainda não perguntada).
   if (p.length === 8) p.push('-', '-');
-  if (p.length !== 10 || p[0] !== 's' || p[1] !== tableTag(table)) return null;
+  if (p.length < 10 || p[0] !== 's' || p[1] !== tableTag(table)) return null;
+  const extraName = p.slice(10).join(':');
   const { offers } = table;
   const pick = (list: string[], raw: string) => {
     if (raw === '-') return undefined;
@@ -141,7 +162,7 @@ const decodeState = (table: BotTable, id: string): State | null => {
     }
     const pl = p[7] === '-' ? -1 : Number(p[7]);
     if (!Number.isInteger(pl) || pl < -1 || pl > COMPARE) return null;
-    const extra = decodeExtra(p[8], p[9]);
+    const extra = decodeExtra(p[8], p[9], extraName);
     if (extra === null) return null;
     return { sel, extra, pl };
   } catch {
@@ -209,7 +230,7 @@ const resolveExtra = (offer: CourseOffer, extra?: BotExtra): ExtraBonus | null =
   if (extra?.kind === 'sheet' && offer.negotiation) {
     return { pct: offer.negotiation.pct, name: '', scope: offer.negotiation.scope };
   }
-  if (extra?.kind === 'pct' && extra.scope) return { pct: extra.pct / 100, name: '', scope: extra.scope };
+  if (extra?.kind === 'pct' && extra.scope) return { pct: extra.pct / 100, name: extra.name ?? '', scope: extra.scope };
   return null;
 };
 
@@ -219,16 +240,27 @@ const header = (sel: Selection, extra?: ExtraBonus | null) => {
     [sel.shift && titleCase(sel.shift), sel.modality && (sel.modality === 'EAD' ? 'EAD' : titleCase(sel.modality))].filter(Boolean).join(' · '),
     sel.campus && `📍 ${titleCase(sel.campus)}`,
     sel.ingress && `🚪 ${ingressLabel(sel.ingress)}`,
-    extra && `🎁 Bolsa extra de ${formatPct(extra.pct)} ${scopeText(extra.scope)}`,
+    extra && `🎁 ${extra.name || 'Bolsa extra'} de ${formatPct(extra.pct)} ${scopeText(extra.scope)}`,
   ].filter(Boolean);
   return parts.join('\n');
 };
 
-/** Lista "Tem bolsa extra?": sem, a da planilha (se houver) e percentuais. */
+/** Prefixo do item "Digitar % e nome": o bot passa a esperar o texto dessa conversa. */
+const TYPE_EXTRA_PREFIX = 'd:';
+
+const TYPE_EXTRA_PROMPT = '✏️ Digite o *percentual* e o *nome da bolsa*, numa mensagem só.\n\n'
+  + 'Ex.: _15 Bolsa Indicação_ ou _12,5% Convênio Empresa_\n\nPara voltar à lista, digite *cancelar*.';
+
+/** Lista "Tem bolsa extra?": sem, digitar, a da planilha (se houver) e percentuais. */
 const extraChoice = (table: BotTable, sel: Selection, offer: CourseOffer): Outgoing => {
   const to = (extra: BotExtra) => encodeState(table, { sel, extra, pl: -1 });
   const rows: Array<{ id: string; title: string; description?: string }> = [
     { id: to({ kind: 'none' }), title: 'Sem bolsa extra' },
+    {
+      id: TYPE_EXTRA_PREFIX + encodeState(table, { sel, pl: -1 }),
+      title: '✏️ Digitar % e nome',
+      description: 'Ex.: 15 Bolsa Indicação',
+    },
   ];
   if (offer.negotiation) {
     rows.push({
@@ -279,11 +311,11 @@ const nextStep = (table: BotTable, raw: State): Outgoing[] => {
   // Bolsa extra: primeiro o %, depois (se não veio da planilha) onde ela vale.
   if (!st.extra || (st.extra.kind === 'sheet' && !offer.negotiation)) return [extraChoice(table, sel, offer)];
   if (st.extra.kind === 'pct' && !st.extra.scope) {
-    const { pct } = st.extra;
-    const to = (scope: BonusScope) => encodeState(table, { sel, extra: { kind: 'pct', pct, scope }, pl: -1 });
+    const { pct, name } = st.extra;
+    const to = (scope: BonusScope) => encodeState(table, { sel, extra: { kind: 'pct', pct, name, scope }, pl: -1 });
     return [{
       kind: 'buttons',
-      body: `${header(sel)}\n\nA bolsa extra de *${pct}%* vale para:`,
+      body: `${header(sel)}\n\nA ${name ? `*${name}*` : 'bolsa extra'} de *${formatPct(pct / 100)}* vale para:`,
       buttons: [{ id: to('first'), title: 'Só 1º semestre' }, { id: to('all'), title: 'Curso todo' }],
     }];
   }
@@ -335,30 +367,63 @@ const finalMessages = (table: BotTable, offer: CourseOffer, st: State): Outgoing
 
 const GREETINGS = new Set(['OI', 'OLA', 'OIE', 'BOM DIA', 'BOA TARDE', 'BOA NOITE', 'MENU', 'INICIO', 'AJUDA', 'HELP', 'COMECAR', 'NOVO', 'NOVA CONSULTA']);
 
-/** Resposta do bot para uma mensagem recebida. */
-export function handleIncoming(input: Incoming, table: BotTable | null): Outgoing[] {
+const STALE: Outgoing[] = [{ kind: 'text', body: '🔄 A tabela de preços foi atualizada. Digite o nome do curso para começar de novo.' }];
+
+export interface BotReply {
+  messages: Outgoing[];
+  /**
+   * O que a conversa deve lembrar até a próxima mensagem de texto: um estado = esperando a bolsa
+   * digitada; null = não espera mais nada; undefined = deixa como estava.
+   */
+  pending?: string | null;
+}
+
+/**
+ * Resposta do bot para uma mensagem recebida. `pending` é o estado guardado quando o vendedor
+ * escolheu "Digitar % e nome" (o servidor guarda por alguns minutos; null = nada esperado).
+ */
+export function replyTo(input: Incoming, table: BotTable | null, pending: string | null = null): BotReply {
   if (!table || !table.offers.length) {
-    return [{ kind: 'text', body: 'A tabela de preços ainda não foi carregada. Tente de novo mais tarde. 🙏' }];
+    return { messages: [{ kind: 'text', body: 'A tabela de preços ainda não foi carregada. Tente de novo mais tarde. 🙏' }] };
   }
-  if (input.type === 'other') return welcome();
+  if (input.type === 'other') return { messages: welcome() };
 
   if (input.type === 'text') {
     const text = input.text.trim();
     const norm = normalize(text).replace(/[!?.,]/g, '').trim();
-    if (!norm || GREETINGS.has(norm) || norm.length < 2) return welcome();
-    return courseList(table, text, 0);
+    // Esperando a bolsa digitada: com percentual, segue a conversa; sem, a espera acaba.
+    if (pending) {
+      const st = decodeState(table, pending);
+      if (!st) return { messages: STALE, pending: null };
+      if (norm === 'CANCELAR' || norm === 'VOLTAR') return { messages: nextStep(table, st), pending: null };
+      const typed = parseExtraInput(text);
+      if (typed) {
+        return { messages: nextStep(table, { ...st, extra: { kind: 'pct', pct: typed.pct, name: typed.name || undefined }, pl: -1 }), pending: null };
+      }
+    }
+    const after = pending ? null : undefined;
+    if (!norm || GREETINGS.has(norm) || norm.length < 2) return { messages: welcome(), pending: after };
+    return { messages: courseList(table, text, 0), pending: after };
   }
 
   // Resposta de botão ou lista
   const { id } = input;
-  if (id === NEW_QUERY_BUTTON.id) return welcome();
+  if (id === NEW_QUERY_BUTTON.id) return { messages: welcome() };
   if (id.startsWith('p:')) {
     const [, page, ...rest] = id.split(':');
-    return courseList(table, rest.join(':'), Math.max(0, Number(page) || 0));
+    return { messages: courseList(table, rest.join(':'), Math.max(0, Number(page) || 0)) };
+  }
+  if (id.startsWith(TYPE_EXTRA_PREFIX)) {
+    const stateId = id.slice(TYPE_EXTRA_PREFIX.length);
+    if (!decodeState(table, stateId)) return { messages: STALE };
+    return { messages: [{ kind: 'text', body: TYPE_EXTRA_PROMPT }], pending: stateId };
   }
   const st = decodeState(table, id);
-  if (!st) {
-    return [{ kind: 'text', body: '🔄 A tabela de preços foi atualizada. Digite o nome do curso para começar de novo.' }];
-  }
-  return nextStep(table, st);
+  if (!st) return { messages: STALE };
+  return { messages: nextStep(table, st) };
+}
+
+/** Resposta sem nada guardado da conversa (atalho para testes). */
+export function handleIncoming(input: Incoming, table: BotTable | null): Outgoing[] {
+  return replyTo(input, table, null).messages;
 }

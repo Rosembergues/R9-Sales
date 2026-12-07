@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { GET, POST, extractMessages, toGraphMessage, validSignature } from '../../server/whatsappWebhook';
+import { GET, POST, extractMessages, pendingKey, toGraphMessage, validSignature } from '../../server/whatsappWebhook';
 
 const sign = (body: string, secret: string) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 
@@ -70,4 +70,12 @@ test('formato das mensagens enviadas ao Graph API', () => {
   assert.deepEqual((list as { interactive: { action: { sections: unknown[] } } }).interactive.action.sections, [
     { title: 'Opções', rows: [{ id: '1', title: 'A' }, { id: '2', title: 'B', description: 'd' }] },
   ]);
+});
+
+test('chave da espera da bolsa: não contém o número e é estável', () => {
+  const a = pendingKey('5521999990000', 's3cret');
+  assert.match(a, /^[0-9a-f]{64}$/);
+  assert.equal(a, pendingKey('5521999990000', 's3cret'));
+  assert.notEqual(a, pendingKey('5521999990001', 's3cret'));
+  assert.ok(!a.includes('999990000'));
 });

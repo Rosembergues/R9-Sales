@@ -289,21 +289,32 @@ var PAGE_SIZE = 9;
 var cut = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
 var normalize2 = (v) => stripAccents(v).replace(/\s+/g, " ").trim().toUpperCase();
 var tableTag = (table) => table.id.replace(/[^a-z0-9]/gi, "").slice(0, 8) || "x";
-var EXTRA_PCTS = [5, 10, 15, 20, 25, 30, 40, 50];
+var EXTRA_PCTS = [5, 10, 15, 20, 25, 30, 50];
+var EXTRA_NAME_MAX = 40;
+var cleanExtraName = (name) => cut(name.replace(/[:\r\n]+/g, " ").replace(/\s+/g, " ").trim(), EXTRA_NAME_MAX);
 var encodeExtra = (extra) => {
-  if (!extra) return ["-", "-"];
-  if (extra.kind === "none") return ["0", "-"];
-  if (extra.kind === "sheet") return ["n", "-"];
-  return [String(extra.pct), extra.scope === "first" ? "f" : extra.scope === "all" ? "a" : "-"];
+  if (!extra) return ["-", "-", ""];
+  if (extra.kind === "none") return ["0", "-", ""];
+  if (extra.kind === "sheet") return ["n", "-", ""];
+  return [String(extra.pct), extra.scope === "first" ? "f" : extra.scope === "all" ? "a" : "-", cleanExtraName(extra.name ?? "")];
 };
-var decodeExtra = (bx, bs) => {
+var decodeExtra = (bx, bs, name) => {
   if (bx === "-") return void 0;
   if (bx === "0") return { kind: "none" };
   if (bx === "n") return { kind: "sheet" };
   const pct = Number(bx);
-  if (!Number.isInteger(pct) || pct < 1 || pct > 99) return null;
+  if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) return null;
   if (bs !== "-" && bs !== "f" && bs !== "a") return null;
-  return { kind: "pct", pct, scope: bs === "f" ? "first" : bs === "a" ? "all" : void 0 };
+  return { kind: "pct", pct, name: name || void 0, scope: bs === "f" ? "first" : bs === "a" ? "all" : void 0 };
+};
+var parseExtraInput = (text) => {
+  const num = String.raw`(?<!\d)(\d{1,3}(?:[.,]\d{1,2})?)(?!\d)`;
+  const m = text.match(new RegExp(`${num}\\s*%`)) ?? text.match(new RegExp(num));
+  if (!m || m.index === void 0) return null;
+  const pct = Number(m[1].replace(",", "."));
+  if (!(pct > 0 && pct < 100)) return null;
+  const rest = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/^[\s\-–—,.;:]+|[\s\-–—,.;:]+$/g, "");
+  return { pct: Math.round(pct * 100) / 100, name: cleanExtraName(rest) };
 };
 var encodeState = (table, st) => {
   const { offers } = table;
@@ -322,12 +333,13 @@ var encodeState = (table, st) => {
     st.sel.ingress ?? "-",
     st.pl < 0 ? "-" : String(st.pl),
     ...encodeExtra(st.extra)
-  ].join(":");
+  ].join(":").replace(/:$/, "");
 };
 var decodeState = (table, id) => {
   const p = id.split(":");
   if (p.length === 8) p.push("-", "-");
-  if (p.length !== 10 || p[0] !== "s" || p[1] !== tableTag(table)) return null;
+  if (p.length < 10 || p[0] !== "s" || p[1] !== tableTag(table)) return null;
+  const extraName = p.slice(10).join(":");
   const { offers } = table;
   const pick = (list, raw) => {
     if (raw === "-") return void 0;
@@ -347,7 +359,7 @@ var decodeState = (table, id) => {
     }
     const pl = p[7] === "-" ? -1 : Number(p[7]);
     if (!Number.isInteger(pl) || pl < -1 || pl > COMPARE) return null;
-    const extra = decodeExtra(p[8], p[9]);
+    const extra = decodeExtra(p[8], p[9], extraName);
     if (extra === null) return null;
     return { sel, extra, pl };
   } catch {
@@ -401,7 +413,7 @@ var resolveExtra = (offer, extra) => {
   if (extra?.kind === "sheet" && offer.negotiation) {
     return { pct: offer.negotiation.pct, name: "", scope: offer.negotiation.scope };
   }
-  if (extra?.kind === "pct" && extra.scope) return { pct: extra.pct / 100, name: "", scope: extra.scope };
+  if (extra?.kind === "pct" && extra.scope) return { pct: extra.pct / 100, name: extra.name ?? "", scope: extra.scope };
   return null;
 };
 var header = (sel, extra) => {
@@ -410,14 +422,21 @@ var header = (sel, extra) => {
     [sel.shift && titleCase(sel.shift), sel.modality && (sel.modality === "EAD" ? "EAD" : titleCase(sel.modality))].filter(Boolean).join(" \xB7 "),
     sel.campus && `\u{1F4CD} ${titleCase(sel.campus)}`,
     sel.ingress && `\u{1F6AA} ${ingressLabel(sel.ingress)}`,
-    extra && `\u{1F381} Bolsa extra de ${formatPct(extra.pct)} ${scopeText(extra.scope)}`
+    extra && `\u{1F381} ${extra.name || "Bolsa extra"} de ${formatPct(extra.pct)} ${scopeText(extra.scope)}`
   ].filter(Boolean);
   return parts.join("\n");
 };
+var TYPE_EXTRA_PREFIX = "d:";
+var TYPE_EXTRA_PROMPT = "\u270F\uFE0F Digite o *percentual* e o *nome da bolsa*, numa mensagem s\xF3.\n\nEx.: _15 Bolsa Indica\xE7\xE3o_ ou _12,5% Conv\xEAnio Empresa_\n\nPara voltar \xE0 lista, digite *cancelar*.";
 var extraChoice = (table, sel, offer) => {
   const to = (extra) => encodeState(table, { sel, extra, pl: -1 });
   const rows = [
-    { id: to({ kind: "none" }), title: "Sem bolsa extra" }
+    { id: to({ kind: "none" }), title: "Sem bolsa extra" },
+    {
+      id: TYPE_EXTRA_PREFIX + encodeState(table, { sel, pl: -1 }),
+      title: "\u270F\uFE0F Digitar % e nome",
+      description: "Ex.: 15 Bolsa Indica\xE7\xE3o"
+    }
   ];
   if (offer.negotiation) {
     rows.push({
@@ -476,13 +495,13 @@ Qual a *forma de ingresso*?`,
   if (!offer) return [{ kind: "text", body: "N\xE3o achei essa combina\xE7\xE3o na tabela. Digite o nome do curso para come\xE7ar de novo." }];
   if (!st.extra || st.extra.kind === "sheet" && !offer.negotiation) return [extraChoice(table, sel, offer)];
   if (st.extra.kind === "pct" && !st.extra.scope) {
-    const { pct } = st.extra;
-    const to = (scope) => encodeState(table, { sel, extra: { kind: "pct", pct, scope }, pl: -1 });
+    const { pct, name } = st.extra;
+    const to = (scope) => encodeState(table, { sel, extra: { kind: "pct", pct, name, scope }, pl: -1 });
     return [{
       kind: "buttons",
       body: `${header(sel)}
 
-A bolsa extra de *${pct}%* vale para:`,
+A ${name ? `*${name}*` : "bolsa extra"} de *${formatPct(pct / 100)}* vale para:`,
       buttons: [{ id: to("first"), title: "S\xF3 1\xBA semestre" }, { id: to("all"), title: "Curso todo" }]
     }];
   }
@@ -524,28 +543,42 @@ var finalMessages = (table, offer, st) => {
   ];
 };
 var GREETINGS = /* @__PURE__ */ new Set(["OI", "OLA", "OIE", "BOM DIA", "BOA TARDE", "BOA NOITE", "MENU", "INICIO", "AJUDA", "HELP", "COMECAR", "NOVO", "NOVA CONSULTA"]);
-function handleIncoming(input, table) {
+var STALE = [{ kind: "text", body: "\u{1F504} A tabela de pre\xE7os foi atualizada. Digite o nome do curso para come\xE7ar de novo." }];
+function replyTo(input, table, pending = null) {
   if (!table || !table.offers.length) {
-    return [{ kind: "text", body: "A tabela de pre\xE7os ainda n\xE3o foi carregada. Tente de novo mais tarde. \u{1F64F}" }];
+    return { messages: [{ kind: "text", body: "A tabela de pre\xE7os ainda n\xE3o foi carregada. Tente de novo mais tarde. \u{1F64F}" }] };
   }
-  if (input.type === "other") return welcome();
+  if (input.type === "other") return { messages: welcome() };
   if (input.type === "text") {
     const text = input.text.trim();
     const norm = normalize2(text).replace(/[!?.,]/g, "").trim();
-    if (!norm || GREETINGS.has(norm) || norm.length < 2) return welcome();
-    return courseList(table, text, 0);
+    if (pending) {
+      const st2 = decodeState(table, pending);
+      if (!st2) return { messages: STALE, pending: null };
+      if (norm === "CANCELAR" || norm === "VOLTAR") return { messages: nextStep(table, st2), pending: null };
+      const typed = parseExtraInput(text);
+      if (typed) {
+        return { messages: nextStep(table, { ...st2, extra: { kind: "pct", pct: typed.pct, name: typed.name || void 0 }, pl: -1 }), pending: null };
+      }
+    }
+    const after = pending ? null : void 0;
+    if (!norm || GREETINGS.has(norm) || norm.length < 2) return { messages: welcome(), pending: after };
+    return { messages: courseList(table, text, 0), pending: after };
   }
   const { id } = input;
-  if (id === NEW_QUERY_BUTTON.id) return welcome();
+  if (id === NEW_QUERY_BUTTON.id) return { messages: welcome() };
   if (id.startsWith("p:")) {
     const [, page, ...rest] = id.split(":");
-    return courseList(table, rest.join(":"), Math.max(0, Number(page) || 0));
+    return { messages: courseList(table, rest.join(":"), Math.max(0, Number(page) || 0)) };
+  }
+  if (id.startsWith(TYPE_EXTRA_PREFIX)) {
+    const stateId = id.slice(TYPE_EXTRA_PREFIX.length);
+    if (!decodeState(table, stateId)) return { messages: STALE };
+    return { messages: [{ kind: "text", body: TYPE_EXTRA_PROMPT }], pending: stateId };
   }
   const st = decodeState(table, id);
-  if (!st) {
-    return [{ kind: "text", body: "\u{1F504} A tabela de pre\xE7os foi atualizada. Digite o nome do curso para come\xE7ar de novo." }];
-  }
-  return nextStep(table, st);
+  if (!st) return { messages: STALE };
+  return { messages: nextStep(table, st) };
 }
 
 // server/whatsappWebhook.ts
@@ -553,20 +586,41 @@ var env = (name) => (process.env[name] || "").trim();
 var GRAPH_VERSION = () => env("WHATSAPP_GRAPH_VERSION") || "v23.0";
 var cache = null;
 var CACHE_MS = 6e4;
-async function loadTable() {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
+async function rpc(name, args = {}) {
   const url = cleanUrl(env("SUPABASE_URL") || DEFAULT_SUPABASE_URL);
   const key = env("SUPABASE_ANON_KEY") || DEFAULT_SUPABASE_ANON_KEY;
-  const res = await fetch(`${url}/rest/v1/rpc/bot_course_price_data`, {
+  const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: "{}"
+    body: JSON.stringify(args)
   });
   if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
-  const data = await res.json();
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+async function loadTable() {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
+  const data = await rpc("bot_course_price_data");
   const table = data && data.id && Array.isArray(data.offers) ? { id: String(data.id), offers: data.offers, template: typeof data.template === "string" ? data.template : null } : null;
   cache = { table, at: Date.now() };
   return table;
+}
+var pendingKey = (phone, secret) => createHmac("sha256", secret).update(`pending:${phone}`).digest("hex");
+async function getPending(phone) {
+  try {
+    const value = await rpc("bot_pending_get", { p_key: pendingKey(phone, env("WHATSAPP_APP_SECRET")) });
+    return typeof value === "string" && value ? value : null;
+  } catch (err) {
+    console.error("[whatsapp] n\xE3o consegui ler a espera da bolsa (rodou supabase/bot-whatsapp.sql?)", err);
+    return null;
+  }
+}
+async function setPending(phone, state) {
+  try {
+    await rpc("bot_pending_set", { p_key: pendingKey(phone, env("WHATSAPP_APP_SECRET")), p_state: state });
+  } catch (err) {
+    console.error("[whatsapp] n\xE3o consegui guardar a espera da bolsa (rodou supabase/bot-whatsapp.sql?)", err);
+  }
 }
 function validSignature(rawBody, header2, appSecret) {
   if (!header2 || !appSecret) return false;
@@ -666,7 +720,10 @@ async function POST(request) {
     seen.add(m.id);
     if (seen.size > 2e3) seen.clear();
     try {
-      await send(m.from, handleIncoming(m.input, table));
+      const pending = m.input.type === "text" && table ? await getPending(m.from) : null;
+      const reply = replyTo(m.input, table, pending);
+      if (reply.pending !== void 0 && (reply.pending !== null || pending !== null)) await setPending(m.from, reply.pending);
+      await send(m.from, reply.messages);
     } catch (err) {
       console.error("[whatsapp] erro ao responder", m.from.slice(-4), err);
     }
@@ -677,6 +734,7 @@ export {
   GET,
   POST,
   extractMessages,
+  pendingKey,
   toGraphMessage,
   validSignature
 };

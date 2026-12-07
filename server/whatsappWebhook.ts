@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { CourseOffer } from '../src/lib/coursePrices';
 import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL, cleanUrl } from '../src/lib/supabaseConfig';
-import { type BotTable, type Incoming, type Outgoing, handleIncoming } from '../src/lib/whatsappBot';
+import { type BotTable, type Incoming, type Outgoing, replyTo } from '../src/lib/whatsappBot';
 
 /**
  * Webhook do WhatsApp (API oficial da Meta / Cloud API) — vira api/whatsapp.js.
@@ -29,22 +29,54 @@ const GRAPH_VERSION = () => env('WHATSAPP_GRAPH_VERSION') || 'v23.0';
 let cache: { table: BotTable | null; at: number } | null = null;
 const CACHE_MS = 60_000;
 
-async function loadTable(): Promise<BotTable | null> {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
+/** Chama uma função (RPC) do Supabase com a chave pública. */
+async function rpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
   const url = cleanUrl(env('SUPABASE_URL') || DEFAULT_SUPABASE_URL);
   const key = env('SUPABASE_ANON_KEY') || DEFAULT_SUPABASE_ANON_KEY;
-  const res = await fetch(`${url}/rest/v1/rpc/bot_course_price_data`, {
+  const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify(args),
   });
   if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
-  const data = (await res.json()) as { id?: string; offers?: CourseOffer[]; template?: string | null } | null;
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+async function loadTable(): Promise<BotTable | null> {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
+  const data = (await rpc('bot_course_price_data')) as { id?: string; offers?: CourseOffer[]; template?: string | null } | null;
   const table = data && data.id && Array.isArray(data.offers)
     ? { id: String(data.id), offers: data.offers, template: typeof data.template === 'string' ? data.template : null }
     : null;
   cache = { table, at: Date.now() };
   return table;
+}
+
+// ---------------------------------------------------------------------------
+// Espera da bolsa digitada ("Digitar % e nome"): guardada no Supabase por até 30 minutos.
+// O número não é gravado: a chave é um HMAC dele com a chave secreta do app.
+// ---------------------------------------------------------------------------
+
+export const pendingKey = (phone: string, secret: string) =>
+  createHmac('sha256', secret).update(`pending:${phone}`).digest('hex');
+
+async function getPending(phone: string): Promise<string | null> {
+  try {
+    const value = await rpc('bot_pending_get', { p_key: pendingKey(phone, env('WHATSAPP_APP_SECRET')) });
+    return typeof value === 'string' && value ? value : null;
+  } catch (err) {
+    console.error('[whatsapp] não consegui ler a espera da bolsa (rodou supabase/bot-whatsapp.sql?)', err);
+    return null;
+  }
+}
+
+async function setPending(phone: string, state: string | null) {
+  try {
+    await rpc('bot_pending_set', { p_key: pendingKey(phone, env('WHATSAPP_APP_SECRET')), p_state: state });
+  } catch (err) {
+    console.error('[whatsapp] não consegui guardar a espera da bolsa (rodou supabase/bot-whatsapp.sql?)', err);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -181,7 +213,12 @@ export async function POST(request: Request): Promise<Response> {
     seen.add(m.id);
     if (seen.size > 2000) seen.clear();
     try {
-      await send(m.from, handleIncoming(m.input, table));
+      // Só texto pode ser a bolsa digitada: botões não precisam consultar a espera.
+      const pending = m.input.type === 'text' && table ? await getPending(m.from) : null;
+      const reply = replyTo(m.input, table, pending);
+      // Guarda antes de responder, para a próxima mensagem já encontrar a espera.
+      if (reply.pending !== undefined && (reply.pending !== null || pending !== null)) await setPending(m.from, reply.pending);
+      await send(m.from, reply.messages);
     } catch (err) {
       console.error('[whatsapp] erro ao responder', m.from.slice(-4), err);
     }
