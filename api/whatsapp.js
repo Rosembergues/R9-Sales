@@ -13,7 +13,8 @@ var stripAccents = (value) => String(value ?? "").normalize("NFKD").replace(/[̀
 
 // src/lib/coursePrices.ts
 var INGRESS_TYPES = [
-  { key: "VEST", column: "OFERTA VEST", label: "Vestibular" },
+  { key: "VEST", column: "OFERTA VEST", label: "Simplificado" },
+  // coluna VEST da planilha
   { key: "MSV", column: "OFERTA MSV", label: "Segunda gradua\xE7\xE3o" },
   { key: "TE", column: "OFERTA TE", label: "Transfer\xEAncia externa" },
   { key: "REAB", column: "OFERTA REAB", label: "Reabertura" }
@@ -288,6 +289,22 @@ var PAGE_SIZE = 9;
 var cut = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
 var normalize2 = (v) => stripAccents(v).replace(/\s+/g, " ").trim().toUpperCase();
 var tableTag = (table) => table.id.replace(/[^a-z0-9]/gi, "").slice(0, 8) || "x";
+var EXTRA_PCTS = [5, 10, 15, 20, 25, 30, 40, 50];
+var encodeExtra = (extra) => {
+  if (!extra) return ["-", "-"];
+  if (extra.kind === "none") return ["0", "-"];
+  if (extra.kind === "sheet") return ["n", "-"];
+  return [String(extra.pct), extra.scope === "first" ? "f" : extra.scope === "all" ? "a" : "-"];
+};
+var decodeExtra = (bx, bs) => {
+  if (bx === "-") return void 0;
+  if (bx === "0") return { kind: "none" };
+  if (bx === "n") return { kind: "sheet" };
+  const pct = Number(bx);
+  if (!Number.isInteger(pct) || pct < 1 || pct > 99) return null;
+  if (bs !== "-" && bs !== "f" && bs !== "a") return null;
+  return { kind: "pct", pct, scope: bs === "f" ? "first" : bs === "a" ? "all" : void 0 };
+};
 var encodeState = (table, st) => {
   const { offers } = table;
   const idx = (list, v) => v === void 0 ? "-" : String(list.indexOf(v));
@@ -303,12 +320,14 @@ var encodeState = (table, st) => {
     idx(o2.modalities, st.sel.modality),
     idx(o3.campuses, st.sel.campus),
     st.sel.ingress ?? "-",
-    st.pl < 0 ? "-" : String(st.pl)
+    st.pl < 0 ? "-" : String(st.pl),
+    ...encodeExtra(st.extra)
   ].join(":");
 };
 var decodeState = (table, id) => {
   const p = id.split(":");
-  if (p.length !== 8 || p[0] !== "s" || p[1] !== tableTag(table)) return null;
+  if (p.length === 8) p.push("-", "-");
+  if (p.length !== 10 || p[0] !== "s" || p[1] !== tableTag(table)) return null;
   const { offers } = table;
   const pick = (list, raw) => {
     if (raw === "-") return void 0;
@@ -328,7 +347,9 @@ var decodeState = (table, id) => {
     }
     const pl = p[7] === "-" ? -1 : Number(p[7]);
     if (!Number.isInteger(pl) || pl < -1 || pl > COMPARE) return null;
-    return { sel, pl };
+    const extra = decodeExtra(p[8], p[9]);
+    if (extra === null) return null;
+    return { sel, extra, pl };
   } catch {
     return null;
   }
@@ -375,20 +396,51 @@ var choice = (body, button, options) => {
     rows: options.slice(0, LIST_MAX).map((o) => ({ id: o.id, title: cut(o.title, 24), description: o.description && cut(o.description, 72) }))
   };
 };
-var header = (sel) => {
+var scopeText = (scope) => scope === "first" ? "s\xF3 no 1\xBA semestre" : "no curso todo";
+var resolveExtra = (offer, extra) => {
+  if (extra?.kind === "sheet" && offer.negotiation) {
+    return { pct: offer.negotiation.pct, name: "", scope: offer.negotiation.scope };
+  }
+  if (extra?.kind === "pct" && extra.scope) return { pct: extra.pct / 100, name: "", scope: extra.scope };
+  return null;
+};
+var header = (sel, extra) => {
   const parts = [
     sel.course && `\u{1F393} *${titleCase(sel.course)}*`,
     [sel.shift && titleCase(sel.shift), sel.modality && (sel.modality === "EAD" ? "EAD" : titleCase(sel.modality))].filter(Boolean).join(" \xB7 "),
     sel.campus && `\u{1F4CD} ${titleCase(sel.campus)}`,
-    sel.ingress && `\u{1F6AA} ${ingressLabel(sel.ingress)}`
+    sel.ingress && `\u{1F6AA} ${ingressLabel(sel.ingress)}`,
+    extra && `\u{1F381} Bolsa extra de ${formatPct(extra.pct)} ${scopeText(extra.scope)}`
   ].filter(Boolean);
   return parts.join("\n");
+};
+var extraChoice = (table, sel, offer) => {
+  const to = (extra) => encodeState(table, { sel, extra, pl: -1 });
+  const rows = [
+    { id: to({ kind: "none" }), title: "Sem bolsa extra" }
+  ];
+  if (offer.negotiation) {
+    rows.push({
+      id: to({ kind: "sheet" }),
+      title: cut(`Da planilha: ${formatPct(offer.negotiation.pct)}`, 24),
+      description: cut(`Bolsa negocia\xE7\xE3o, ${scopeText(offer.negotiation.scope)}`, 72)
+    });
+  }
+  for (const pct of EXTRA_PCTS) rows.push({ id: to({ kind: "pct", pct }), title: `${pct}%` });
+  return {
+    kind: "list",
+    body: `${header(sel)}
+
+Tem *bolsa extra*? (desconto a mais, sobre o valor da oferta)`,
+    button: "Escolher",
+    rows: rows.slice(0, LIST_MAX)
+  };
 };
 var nextStep = (table, raw) => {
   const { offers } = table;
   const sel = normalizeSelection(offers, raw.sel);
   if (!sel.course) return welcome();
-  const st = { sel, pl: raw.pl };
+  const st = { sel, extra: raw.extra, pl: raw.pl };
   const opts = optionsFor(offers, sel);
   const top = header(sel);
   const opt = (patch, title, description) => ({ id: encodeState(table, { sel: { ...sel, ...patch }, pl: -1 }), title, description });
@@ -422,35 +474,50 @@ Qual a *forma de ingresso*?`,
   }
   const offer = findOffer(offers, sel);
   if (!offer) return [{ kind: "text", body: "N\xE3o achei essa combina\xE7\xE3o na tabela. Digite o nome do curso para come\xE7ar de novo." }];
+  if (!st.extra || st.extra.kind === "sheet" && !offer.negotiation) return [extraChoice(table, sel, offer)];
+  if (st.extra.kind === "pct" && !st.extra.scope) {
+    const { pct } = st.extra;
+    const to = (scope) => encodeState(table, { sel, extra: { kind: "pct", pct, scope }, pl: -1 });
+    return [{
+      kind: "buttons",
+      body: `${header(sel)}
+
+A bolsa extra de *${pct}%* vale para:`,
+      buttons: [{ id: to("first"), title: "S\xF3 1\xBA semestre" }, { id: to("all"), title: "Curso todo" }]
+    }];
+  }
+  const extra = resolveExtra(offer, st.extra);
   if (st.pl < 0 && parcelaLeveAvailable(offer)) {
-    const base = computeQuote(offer);
+    const base = computeQuote(offer, { extra });
     const rows = [0, ...PARCELA_LEVE_OPTIONS].map((n) => {
-      const q = computeQuote(offer, { parcelaLeveMonths: n });
+      const q = computeQuote(offer, { extra, parcelaLeveMonths: n });
       const after = q.afterParcelaLeve?.firstSemester ?? q.afterParcelaLeve?.continuous;
       return {
-        id: encodeState(table, { sel, pl: n }),
+        id: encodeState(table, { sel, extra: st.extra, pl: n }),
         title: n === 0 ? "Sem Parcela Leve" : `Parcela Leve ${n}`,
         description: n === 0 ? `${formatBRL(base.firstPayment)}/m\xEAs desde o in\xEDcio` : `${n}\xD7 R$ 79, depois ${formatBRL(after ?? null)}/m\xEAs`
       };
     });
     rows.push({
-      id: encodeState(table, { sel, pl: COMPARE }),
+      id: encodeState(table, { sel, extra: st.extra, pl: COMPARE }),
       title: "Com e sem (m\xEAs a m\xEAs)",
       description: `Os dois jeitos, com o nome dos meses (Parcela Leve ${COMPARISON_DEFAULT_PARCELA_LEVE})`
     });
-    return [{ kind: "list", body: `${header(sel)}
+    return [{ kind: "list", body: `${header(sel, extra)}
 
 Vai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: "Escolher", rows }];
   }
-  return finalMessages(table, offer, { sel, pl: Math.max(0, st.pl) });
+  return finalMessages(table, offer, { sel, extra: st.extra, pl: Math.max(0, st.pl) });
 };
 var finalMessages = (table, offer, st) => {
   const compare = st.pl === COMPARE;
-  const quote = computeQuote(offer, { parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl });
+  const extra = resolveExtra(offer, st.extra);
+  const quote = computeQuote(offer, { extra, parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl });
   const template = compare ? COMPARISON_MESSAGE_TEMPLATE : table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE;
   const text = renderMessage(template, quote);
   const buttons = [NEW_QUERY_BUTTON];
-  if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: "Mudar Parcela Leve" });
+  if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, extra: st.extra, pl: -1 }), title: "Mudar Parcela Leve" });
+  buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: "Mudar bolsa extra" });
   return [
     { kind: "text", body: text },
     { kind: "buttons", body: "\u261D\uFE0F Encaminhe a mensagem acima para o candidato (segure a mensagem \u2192 Encaminhar).", buttons }

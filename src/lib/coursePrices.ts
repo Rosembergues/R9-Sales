@@ -22,7 +22,7 @@ import { stripAccents } from './text';
 
 /** Formas de ingresso = colunas OFERTA ... da planilha. Rótulos editáveis aqui. */
 export const INGRESS_TYPES = [
-  { key: 'VEST', column: 'OFERTA VEST', label: 'Vestibular' },
+  { key: 'VEST', column: 'OFERTA VEST', label: 'Simplificado' }, // coluna VEST da planilha
   { key: 'MSV', column: 'OFERTA MSV', label: 'Segunda graduação' },
   { key: 'TE', column: 'OFERTA TE', label: 'Transferência externa' },
   { key: 'REAB', column: 'OFERTA REAB', label: 'Reabertura' },
@@ -311,7 +311,7 @@ export const optionsFor = (offers: CourseOffer[], sel: Selection) => {
 
 /**
  * Ajusta a seleção depois de uma mudança: limpa o que deixou de existir e marca sozinho
- * os selects que só têm uma opção (forma de ingresso começa em Vestibular quando houver).
+ * os selects que só têm uma opção (forma de ingresso começa em Simplificado quando houver).
  */
 export const normalizeSelection = (offers: CourseOffer[], sel: Selection): Selection => {
   const next: Selection = { course: sel.course };

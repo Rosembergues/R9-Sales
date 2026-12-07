@@ -4,13 +4,13 @@ import { parseCoursePriceSheet } from './coursePrices';
 import { type BotTable, type Outgoing, handleIncoming } from './whatsappBot';
 
 const HEADER = ['NOME DO CAMPUS', 'COD CURSO', 'NOME DO CURSO', 'TURNO', 'GRAU ACADEMICO', 'MODALIDADE', 'MENSALIDADE INTEGRAL',
-  'OFERTA VEST', 'OFERTA MSV', 'OFERTA TE', 'OFERTA REAB', 'DURACAO'];
+  'OFERTA VEST', 'OFERTA MSV', 'OFERTA TE', 'OFERTA REAB', 'DURACAO', 'NOME DA BOLSA NEGOCIACAO', 'BOLSA NEGOCIACAO'];
 const POLO = 'POLO R9 - TAQUARA - RJ';
 const CAMPUS = 'R9 - TAQUARA';
 const rows = [
   HEADER,
   [CAMPUS, 1, 'DIREITO', 'MANHÃ', 'BACHARELADO', 'PRESENCIAL', '2164.52', '60% CT', '60% CT', '70% CT', '60% CT', 10],
-  [CAMPUS, 1, 'DIREITO', 'NOITE', 'BACHARELADO', 'PRESENCIAL', '1990.00', '55% CT', '-', '-', '-', 10],
+  [CAMPUS, 1, 'DIREITO', 'NOITE', 'BACHARELADO', 'PRESENCIAL', '1990.00', '55% CT', '-', '-', '-', 10, 'BOLSA NEGOCIACAO PRES 27.1 10% 1ºS', '10% 1°S'],
   [POLO, 2, 'ADMINISTRACAO', 'VIRTUAL', 'BACHARELADO', 'EAD', '535.3', '159 1°S + 199 CT', '-', '-', '-', 8],
   [POLO, 3, 'MEDICINA', 'MANHÃ', 'BACHARELADO', 'SEMIPRESENCIAL', '9000', '10% CT', '-', '-', '-', 12],
   // 12 cursos "GESTAO ..." para testar a paginação da lista.
@@ -60,14 +60,19 @@ test('curso não encontrado explica como buscar', () => {
   assert.match((say('astronauta')[0] as { body: string }).body, /Não encontrei/);
 });
 
-test('conversa completa: Direito → Manhã → Vestibular → Parcela Leve 3 (R$ 109,76)', () => {
+test('conversa completa: Direito → Manhã → Simplificado → Parcela Leve 3 (R$ 109,76)', () => {
   // Um só curso com "direito": vai direto para o turno.
   let out = say('direito');
   assert.equal(out[0].kind, 'buttons');
   out = tap(pickByTitle(out, 'Manhã'));
   // Modalidade e unidade têm uma opção só: o bot pula e pergunta o ingresso.
   assert.match((out[0] as { body: string }).body, /forma de ingresso/);
-  out = tap(pickByTitle(out, 'Vestibular'));
+  // A coluna VEST da planilha aparece como "Simplificado".
+  assert.ok(!options(out[0]).some(o => o.title === 'Vestibular'));
+  out = tap(pickByTitle(out, 'Simplificado'));
+  assert.match((out[0] as { body: string }).body, /bolsa extra/);
+  assert.match((out[0] as { body: string }).body, /Simplificado/);
+  out = tap(pickByTitle(out, 'Sem bolsa extra'));
   assert.match((out[0] as { body: string }).body, /Parcela Leve/);
   const pl3 = options(out[0]).find(o => o.title === 'Parcela Leve 3')!;
   assert.match(pl3.description!, /3× R\$ 79, depois R\$\s975,57/);
@@ -79,16 +84,17 @@ test('conversa completa: Direito → Manhã → Vestibular → Parcela Leve 3 (R
 });
 
 test('combinação com uma única opção em tudo vai direto aos valores', () => {
-  // Direito Noite só tem Vestibular → pula o ingresso e pergunta a Parcela Leve.
+  // Direito Noite só tem Simplificado → pula o ingresso e pergunta a bolsa extra.
   const out = tap(pickByTitle(say('direito'), 'Noite'));
-  assert.match((out[0] as { body: string }).body, /Parcela Leve/);
+  assert.match((out[0] as { body: string }).body, /Tem \*bolsa extra\*/);
 });
 
 test('Medicina não oferece Parcela Leve', () => {
-  const out = say('medicina');
+  const out = tap(pickByTitle(say('medicina'), 'Sem bolsa extra'));
   assert.equal(out.length, 2);
   assert.doesNotMatch((out[0] as { body: string }).body, /Parcela Leve/);
-  assert.equal(options(out[1]).length, 1); // só "Nova consulta"
+  // "Nova consulta" e "Mudar bolsa extra", sem "Mudar Parcela Leve".
+  assert.deepEqual(options(out[1]).map(o => o.title), ['🔄 Nova consulta', 'Mudar bolsa extra']);
 });
 
 test('busca com muitos cursos pagina a lista', () => {
@@ -114,7 +120,8 @@ test('sem tabela, avisa em vez de quebrar', () => {
 
 test('opção "Com e sem (mês a mês)" manda o texto com os dois jeitos', () => {
   let out = tap(pickByTitle(say('direito'), 'Manhã'));
-  out = tap(pickByTitle(out, 'Vestibular'));
+  out = tap(pickByTitle(out, 'Simplificado'));
+  out = tap(pickByTitle(out, 'Sem bolsa extra'));
   out = tap(pickByTitle(out, 'Com e sem'));
   const body = (out[0] as { body: string }).body;
   // Direito: 2164,52 × 40% = 865,81; + 109,76 = 975,57
@@ -123,4 +130,46 @@ test('opção "Com e sem (mês a mês)" manda o texto com os dois jeitos', () =>
   assert.match(body, /ao fim do curso vai pagar \*R\$\s975,57\*/);
   assert.match(body, /\*Sem Parcela Leve\*/);
   assert.match(body, /\*R\$\s865,81\* nos 6 primeiros meses/);
+});
+
+test('bolsa extra escolhida na lista: % e depois onde vale', () => {
+  let out = tap(pickByTitle(say('direito'), 'Manhã'));
+  out = tap(pickByTitle(out, 'Simplificado'));
+  out = tap(pickByTitle(out, '10%'));
+  assert.equal(out[0].kind, 'buttons');
+  assert.match((out[0] as { body: string }).body, /bolsa extra de \*10%\* vale para/);
+  out = tap(pickByTitle(out, 'Curso todo'));
+  // Lista da Parcela Leve já com a bolsa: 865,81 − 10% = 779,23; + 109,76 = 888,99
+  assert.match((out[0] as { body: string }).body, /🎁 Bolsa extra de 10% no curso todo/);
+  const pl3 = options(out[0]).find(o => o.title === 'Parcela Leve 3')!;
+  assert.match(pl3.description!, /depois R\$\s888,99/);
+  out = tap(pl3.id);
+  const body = (out[0] as { body: string }).body;
+  assert.match(body, /Demais mensalidades: \*R\$\s888,99\*/);
+  assert.match(body, /Já inclui bolsa extra de 10%/);
+  // "Mudar Parcela Leve" mantém a bolsa; "Mudar bolsa extra" volta para a lista de bolsa.
+  const again = tap(pickByTitle(out, 'Mudar Parcela Leve'));
+  assert.match((again[0] as { body: string }).body, /🎁 Bolsa extra de 10%/);
+  const bolsa = tap(pickByTitle(out, 'Mudar bolsa extra'));
+  assert.match((bolsa[0] as { body: string }).body, /Tem \*bolsa extra\*/);
+});
+
+test('bolsa extra da planilha (bolsa negociação) com o 1º semestre', () => {
+  let out = tap(pickByTitle(say('direito'), 'Noite'));
+  const sheet = options(out[0]).find(o => o.title.startsWith('Da planilha'))!;
+  assert.equal(sheet.title, 'Da planilha: 10%');
+  assert.match(sheet.description!, /só no 1º semestre/);
+  out = tap(sheet.id);
+  out = tap(pickByTitle(out, 'Sem Parcela Leve'));
+  // 1990 × 45% = 895,50; 1º semestre com 10% = 805,95
+  const body = (out[0] as { body: string }).body;
+  assert.match(body, /1º semestre: \*R\$\s805,95\*/);
+  assert.match(body, /Demais semestres: \*R\$\s895,50\*/);
+  assert.match(body, /Já inclui bolsa extra de 10% no 1º semestre/);
+});
+
+test('botão de antes da bolsa extra (ID com 8 partes) continua funcionando', () => {
+  const id = pickByTitle(say('direito'), 'Manhã'); // ID novo com 10 partes
+  const old = id.split(':').slice(0, 8).join(':');
+  assert.match((tap(old)[0] as { body: string }).body, /forma de ingresso/);
 });

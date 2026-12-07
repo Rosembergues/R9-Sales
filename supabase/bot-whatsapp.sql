@@ -29,3 +29,6 @@ $$;
 
 revoke all on function public.bot_course_price_data() from public;
 grant execute on function public.bot_course_price_data() to anon, authenticated;
+
+-- Faz a API do Supabase enxergar a função na hora (sem isso pode demorar alguns minutos).
+notify pgrst, 'reload schema';

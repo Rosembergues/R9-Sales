@@ -81,7 +81,7 @@ test('selects encadeados só mostram combinações que existem', () => {
   assert.deepEqual(optionsFor(parsed.offers, { course: 'ADMINISTRACAO', shift: 'MANHÃ' }).modalities, ['PRESENCIAL']);
 });
 
-test('seleção marca sozinha o que só tem uma opção e começa em Vestibular', () => {
+test('seleção marca sozinha o que só tem uma opção e começa em Simplificado', () => {
   const sel = normalizeSelection(parsed.offers, { course: 'ADMINISTRACAO', shift: 'VIRTUAL' });
   assert.deepEqual(sel, { course: 'ADMINISTRACAO', shift: 'VIRTUAL', modality: 'EAD', campus: POLO, ingress: 'VEST' });
   // Trocar o turno limpa a modalidade que não existe mais.

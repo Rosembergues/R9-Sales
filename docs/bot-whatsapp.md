@@ -60,6 +60,10 @@ Mande **oi** para o número do bot → ele pede o curso. Mande **direito** → s
 As conversas abertas pelo vendedor (ele manda mensagem primeiro e o bot responde em até 24 h) são de serviço. Confira na página de preços da Meta se há cobrança para o seu país e volume. O bot nunca começa conversa sozinho.
 
 ## Problemas comuns
-- **Não responde nada:** veja os logs da função em Vercel → Logs (`[whatsapp] ...`). Erro 401 = `WHATSAPP_APP_SECRET` errado. Erro do Graph 190 = token inválido ou expirado.
+- **Onde olhar:** Vercel → Logs → **Request Logs** mostra toda chamada a `/api/whatsapp`. *Runtime Logs* só mostra as linhas `[whatsapp] ...` (erros).
+- **Nenhum POST chega quando alguém manda mensagem (mas o "Teste" do webhook chega):** a conta do WhatsApp do número não está inscrita no app. No Graph API Explorer (app R9 Hub, permissão `business_management`): `GET {business_id}/owned_whatsapp_business_accounts` para achar o ID da conta do número (não a "Test WhatsApp Business Account") e depois `POST {id_da_conta}/subscribed_apps` → `success: true`.
+- **Erro 130497 ("restricted from messaging users in this country"):** o número de teste americano (+1 555) não manda para números do Brasil. Use um número brasileiro.
+- **Só chegam eventos de teste:** o app precisa estar **Publicado** (Política de Privacidade: `https://SEU-SITE/privacidade.html`).
+- **Não responde, mas o POST aparece:** veja a linha em vermelho. Erro 401 = `WHATSAPP_APP_SECRET` errado. Erro do Graph 190 = token inválido ou expirado. `bot_course_price_data` não encontrada = rode `supabase/bot-whatsapp.sql`.
 - **"A tabela de preços ainda não foi carregada":** rode `supabase/bot-whatsapp.sql` e confira que há tabela publicada na tela.
 - **Mudou a conversa?** Edite `src/lib/whatsappBot.ts`, rode `npm test` e `npm run empacotar`.

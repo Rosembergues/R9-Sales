@@ -143,7 +143,7 @@ scripts/
 - Menu: Calendário (com a Fila de tarefas sem data), Minhas tarefas, Rotina da semana, Balanço da semana e Tags (admin).
 
 ### Consulta de Preços de Cursos
-- Em **Ferramentas → Consulta de Preços** (`/ferramentas/consulta-precos`), feita para o celular: o vendedor busca o curso e toca em Turno → Modalidade → Unidade → Forma de ingresso. Só aparecem combinações que existem; opção única é marcada sozinha e o ingresso começa em Vestibular.
+- Em **Ferramentas → Consulta de Preços** (`/ferramentas/consulta-precos`), feita para o celular: o vendedor busca o curso e toca em Turno → Modalidade → Unidade → Forma de ingresso. Só aparecem combinações que existem; opção única é marcada sozinha e o ingresso começa em Simplificado (coluna VEST da planilha).
 - Valores da planilha TD: `MENSALIDADE INTEGRAL` e as colunas `OFERTA VEST/MSV/TE/REAB`. "169 CT" = R$ 169/mês; "179 1°S + 219 CT" = R$ 179 no 1º semestre e R$ 219 depois; "60% CT" = 60% sobre a integral. Curso repetido com código antigo (`COD_CURSO_ALTERADO = SIM`) só completa ingressos que o código atual não tem.
 - **Possui bolsa extra?** abre % e nome da bolsa (vem preenchido com a `BOLSA NEGOCIACAO` da planilha) e aplica sobre o valor da oferta, no 1º semestre ou no curso todo.
 - **Parcela Leve** (Sem / 1 / 2 / 3): as primeiras mensalidades saem por R$ 79 e a diferença para a integral (sem bolsa) é diluída até o fim do curso, como no regulamento (item 9.4): parcela = (integral − 79) × meses ÷ (duração em meses − meses). Ex.: Direito, R$ 2.164,52, 60 meses, Parcela Leve 3 → R$ 109,76 somados a cada mensalidade seguinte. Duração em meses = semestres da planilha × 6. Medicina não tem Parcela Leve. O IPCA anual não entra na conta.
