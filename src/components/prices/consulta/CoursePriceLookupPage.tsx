@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { AlertCircle, Check, Copy, GraduationCap, Loader2, RotateCcw, Search, Settings2, X } from 'lucide-react';
+import { AlertCircle, CalendarClock, Check, Copy, GraduationCap, Loader2, RotateCcw, Search, Settings2, X } from 'lucide-react';
 import {
   MONTH_NAMES,
   PARCELA_LEVE_OPTIONS,
   type IngressKey,
+  daysAgoText,
   discountOf,
+  formatUpdatedAt,
   formatBRL,
   formatPct,
   ingressLabel,
@@ -22,13 +24,6 @@ interface CoursePriceLookupPageProps {
 const card = 'bg-white rounded-2xl border border-gray-200 shadow-xs';
 const label = 'block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5';
 
-/** Data/hora curta no fuso local: 07/12/2026 13:20 */
-const formatDateTime = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ''
-    : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-};
 
 /** Nome da tabela: arquivo sem extensão (o nome da aba vem cortado em 31 letras pelo Excel). */
 export const tableName = (t: { file_name: string | null; sheet_name: string | null }) =>
@@ -45,10 +40,8 @@ export const CoursePriceLookupPage: React.FC<CoursePriceLookupPageProps> = ({ ca
         <div className="min-w-0">
           <h2 className="text-lg font-bold text-gray-900 font-['Space_Grotesk']">Consulta de Preços</h2>
           {st.table ? (
-            <p className="text-xs text-gray-500 mt-0.5">
+            <p className="text-xs text-gray-500 mt-0.5 truncate">
               Tabela <span className="font-semibold text-slate-700">{tableName(st.table)}</span>
-              {' · '}atualizada em {formatDateTime(st.table.uploaded_at)}
-              {st.loading && <Loader2 className="inline w-3 h-3 ml-1 animate-spin text-slate-400" aria-label="Conferindo atualização" />}
             </p>
           ) : (
             <p className="text-xs text-gray-500 mt-0.5">Escolha o curso e mande os valores para o candidato.</p>
@@ -68,6 +61,24 @@ export const CoursePriceLookupPage: React.FC<CoursePriceLookupPageProps> = ({ ca
           </button>
         )}
       </header>
+
+      {st.table && (
+        <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900">
+          <CalendarClock className="w-5 h-5 shrink-0 text-[#0052cc]" />
+          <p className="flex-1 min-w-0 text-[13px] leading-snug">
+            Preços atualizados em <strong className="font-bold whitespace-nowrap">{formatUpdatedAt(st.table.uploaded_at)}</strong>
+          </p>
+          {st.loading ? (
+            <Loader2 className="w-4 h-4 shrink-0 animate-spin text-blue-400" aria-label="Conferindo atualização" />
+          ) : (
+            daysAgoText(st.table.uploaded_at) && (
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-[#0052cc] text-white text-[10px] font-bold uppercase tracking-wide">
+                {daysAgoText(st.table.uploaded_at)}
+              </span>
+            )
+          )}
+        </div>
+      )}
 
       {st.loadError && (
         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex gap-2">

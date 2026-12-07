@@ -13,6 +13,7 @@ import {
   findOffer,
   formatBRL,
   formatPct,
+  formatUpdatedAt,
   ingressLabel,
   normalizeSelection,
   optionsFor,
@@ -40,6 +41,8 @@ export interface BotTable {
   offers: CourseOffer[];
   /** Modelo do texto da equipe (course_price_settings); vazio = padrão. */
   template?: string | null;
+  /** Quando a tabela foi publicada (ISO). */
+  uploaded_at?: string | null;
 }
 
 export type Incoming =
@@ -421,6 +424,15 @@ export function replyTo(input: Incoming, table: BotTable | null, pending: string
   const st = decodeState(table, id);
   if (!st) return { messages: STALE };
   return { messages: nextStep(table, st) };
+}
+
+/**
+ * Aviso da data da tabela, mandado antes da 1ª resposta do dia para cada número
+ * (quem decide se é a primeira do dia é o servidor). Horário de Brasília.
+ */
+export function tableDateNotice(table: BotTable | null): Outgoing | null {
+  const when = table?.uploaded_at ? formatUpdatedAt(table.uploaded_at, 'America/Sao_Paulo') : '';
+  return when ? { kind: 'text', body: `📅 Tabela de preços atualizada em *${when}*.` } : null;
 }
 
 /** Resposta sem nada guardado da conversa (atalho para testes). */

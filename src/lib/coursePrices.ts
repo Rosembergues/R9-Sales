@@ -567,6 +567,30 @@ export const defaultStartMonth = (date: Date = new Date()): number => {
   return m;
 };
 
+/**
+ * Data da tabela de preços: "07/12/2026 às 13:20".
+ * Sem fuso = o do aparelho (site); o bot passa America/Sao_Paulo (a Vercel roda em UTC).
+ */
+export const formatUpdatedAt = (iso: string, timeZone?: string): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const opts = timeZone ? { timeZone } : {};
+  const date = d.toLocaleDateString('pt-BR', { ...opts, day: '2-digit', month: '2-digit', year: 'numeric' });
+  const time = d.toLocaleTimeString('pt-BR', { ...opts, hour: '2-digit', minute: '2-digit' });
+  return `${date} às ${time}`;
+};
+
+/** "hoje", "ontem" ou "há N dias" (dias de calendário no fuso do aparelho). */
+export const daysAgoText = (iso: string, now: Date = new Date()): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const days = Math.round((day(now) - day(d)) / 86_400_000);
+  if (days <= 0) return 'hoje';
+  if (days === 1) return 'ontem';
+  return `há ${days} dias`;
+};
+
 const monthAt = (start: number, offset: number) => MONTH_NAMES[(((start - 1 + offset) % 12) + 12) % 12];
 const joinPt = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;

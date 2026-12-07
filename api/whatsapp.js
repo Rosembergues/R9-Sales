@@ -181,6 +181,14 @@ var defaultStartMonth = (date = /* @__PURE__ */ new Date()) => {
   if (m >= 4 && m <= 6) return 7;
   return m;
 };
+var formatUpdatedAt = (iso, timeZone) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const opts = timeZone ? { timeZone } : {};
+  const date = d.toLocaleDateString("pt-BR", { ...opts, day: "2-digit", month: "2-digit", year: "numeric" });
+  const time = d.toLocaleTimeString("pt-BR", { ...opts, hour: "2-digit", minute: "2-digit" });
+  return `${date} \xE0s ${time}`;
+};
 var monthAt = (start, offset) => MONTH_NAMES[((start - 1 + offset) % 12 + 12) % 12];
 var joinPt = (items) => items.length <= 1 ? items[0] ?? "" : `${items.slice(0, -1).join(", ")} e ${items[items.length - 1]}`;
 var comparisonText = (quote, startMonth) => {
@@ -580,6 +588,10 @@ function replyTo(input, table, pending = null) {
   if (!st) return { messages: STALE };
   return { messages: nextStep(table, st) };
 }
+function tableDateNotice(table) {
+  const when = table?.uploaded_at ? formatUpdatedAt(table.uploaded_at, "America/Sao_Paulo") : "";
+  return when ? { kind: "text", body: `\u{1F4C5} Tabela de pre\xE7os atualizada em *${when}*.` } : null;
+}
 
 // server/whatsappWebhook.ts
 var env = (name) => (process.env[name] || "").trim();
@@ -601,7 +613,12 @@ async function rpc(name, args = {}) {
 async function loadTable() {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
   const data = await rpc("bot_course_price_data");
-  const table = data && data.id && Array.isArray(data.offers) ? { id: String(data.id), offers: data.offers, template: typeof data.template === "string" ? data.template : null } : null;
+  const table = data && data.id && Array.isArray(data.offers) ? {
+    id: String(data.id),
+    offers: data.offers,
+    template: typeof data.template === "string" ? data.template : null,
+    uploaded_at: typeof data.uploaded_at === "string" ? data.uploaded_at : null
+  } : null;
   cache = { table, at: Date.now() };
   return table;
 }
@@ -620,6 +637,23 @@ async function setPending(phone, state) {
     await rpc("bot_pending_set", { p_key: pendingKey(phone, env("WHATSAPP_APP_SECRET")), p_state: state });
   } catch (err) {
     console.error("[whatsapp] n\xE3o consegui guardar a espera da bolsa (rodou supabase/bot-whatsapp.sql?)", err);
+  }
+}
+var dayKey = (phone, secret) => createHmac("sha256", secret).update(`day:${phone}`).digest("hex");
+var todaySP = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+var greetedToday = /* @__PURE__ */ new Map();
+async function firstReplyToday(phone) {
+  const key = dayKey(phone, env("WHATSAPP_APP_SECRET"));
+  const today = todaySP();
+  if (greetedToday.get(key) === today) return false;
+  try {
+    const first = await rpc("bot_first_today", { p_key: key }) === true;
+    if (greetedToday.size > 5e3) greetedToday.clear();
+    greetedToday.set(key, today);
+    return first;
+  } catch (err) {
+    console.error("[whatsapp] n\xE3o consegui conferir a 1\xAA mensagem do dia (rodou supabase/bot-whatsapp.sql?)", err);
+    return false;
   }
 }
 function validSignature(rawBody, header2, appSecret) {
@@ -723,7 +757,9 @@ async function POST(request) {
       const pending = m.input.type === "text" && table ? await getPending(m.from) : null;
       const reply = replyTo(m.input, table, pending);
       if (reply.pending !== void 0 && (reply.pending !== null || pending !== null)) await setPending(m.from, reply.pending);
-      await send(m.from, reply.messages);
+      const notice = tableDateNotice(table);
+      const out = notice && await firstReplyToday(m.from) ? [notice, ...reply.messages] : reply.messages;
+      await send(m.from, out);
     } catch (err) {
       console.error("[whatsapp] erro ao responder", m.from.slice(-4), err);
     }
@@ -733,6 +769,7 @@ async function POST(request) {
 export {
   GET,
   POST,
+  dayKey,
   extractMessages,
   pendingKey,
   toGraphMessage,

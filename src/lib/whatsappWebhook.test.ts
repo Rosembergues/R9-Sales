@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { GET, POST, extractMessages, pendingKey, toGraphMessage, validSignature } from '../../server/whatsappWebhook';
+import { GET, POST, dayKey, extractMessages, pendingKey, toGraphMessage, validSignature } from '../../server/whatsappWebhook';
 
 const sign = (body: string, secret: string) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 
@@ -78,4 +78,11 @@ test('chave da espera da bolsa: não contém o número e é estável', () => {
   assert.equal(a, pendingKey('5521999990000', 's3cret'));
   assert.notEqual(a, pendingKey('5521999990001', 's3cret'));
   assert.ok(!a.includes('999990000'));
+});
+
+test('código do dia: sem o número dentro e diferente do código da espera', () => {
+  const d = dayKey('5521999990000', 's3cret');
+  assert.match(d, /^[0-9a-f]{64}$/);
+  assert.notEqual(d, pendingKey('5521999990000', 's3cret'));
+  assert.ok(!d.includes('999990000'));
 });

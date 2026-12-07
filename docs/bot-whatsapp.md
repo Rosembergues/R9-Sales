@@ -8,6 +8,7 @@ O vendedor manda o nome do curso para o número do bot e escolhe, por botões e 
 - Não guarda conversa: cada botão carrega o que já foi escolhido. Se a tabela mudar no meio de uma conversa, o bot pede para recomeçar.
 - Ordem das perguntas: curso → turno → modalidade → unidade → forma de ingresso → **bolsa extra** → Parcela Leve.
 - Bolsa extra: sem, a da planilha (bolsa negociação), um percentual da lista ou **"✏️ Digitar % e nome"** (ex.: _15 Bolsa Indicação_). Só nesse último caso o bot guarda, por até 30 minutos, em que etapa a conversa parou (tabela `bot_pending_inputs`, chave = código do número, não o número). Texto sem percentual cancela a espera e vira busca de curso; _cancelar_ volta à lista.
+- **Data da tabela:** na primeira resposta do dia (horário de Brasília) para cada número, o bot manda antes "📅 Tabela de preços atualizada em ...". Para saber quem já recebeu hoje, guarda só o dia, com o mesmo tipo de código do número (tabela `bot_daily_seen`, apagado após 7 dias sem conversa).
 
 ## Arquivos
 
@@ -68,5 +69,6 @@ As conversas abertas pelo vendedor (ele manda mensagem primeiro e o bot responde
 - **Só chegam eventos de teste:** o app precisa estar **Publicado** (Política de Privacidade: `https://SEU-SITE/privacidade.html`).
 - **Não responde, mas o POST aparece:** veja a linha em vermelho. Erro 401 = `WHATSAPP_APP_SECRET` errado. Erro do Graph 190 = token inválido ou expirado. `bot_course_price_data` não encontrada = rode `supabase/bot-whatsapp.sql`.
 - **"Digitar % e nome" não entende o texto digitado:** procure nos Runtime Logs `não consegui guardar a espera da bolsa`. Rode de novo o `supabase/bot-whatsapp.sql` (ele cria `bot_pending_inputs`, `bot_pending_get` e `bot_pending_set`).
+- **A data da tabela não aparece na 1ª mensagem do dia:** procure nos Runtime Logs `não consegui conferir a 1ª mensagem do dia` e rode de novo o `supabase/bot-whatsapp.sql` (ele cria `bot_daily_seen` e `bot_first_today`).
 - **"A tabela de preços ainda não foi carregada":** rode `supabase/bot-whatsapp.sql` e confira que há tabela publicada na tela.
 - **Mudou a conversa?** Edite `src/lib/whatsappBot.ts`, rode `npm test` e `npm run empacotar`.

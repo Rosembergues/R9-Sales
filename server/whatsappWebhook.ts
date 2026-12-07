@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { CourseOffer } from '../src/lib/coursePrices';
 import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL, cleanUrl } from '../src/lib/supabaseConfig';
-import { type BotTable, type Incoming, type Outgoing, replyTo } from '../src/lib/whatsappBot';
+import { type BotTable, type Incoming, type Outgoing, replyTo, tableDateNotice } from '../src/lib/whatsappBot';
 
 /**
  * Webhook do WhatsApp (API oficial da Meta / Cloud API) — vira api/whatsapp.js.
@@ -45,9 +45,16 @@ async function rpc(name: string, args: Record<string, unknown> = {}): Promise<un
 
 async function loadTable(): Promise<BotTable | null> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
-  const data = (await rpc('bot_course_price_data')) as { id?: string; offers?: CourseOffer[]; template?: string | null } | null;
+  const data = (await rpc('bot_course_price_data')) as
+    | { id?: string; offers?: CourseOffer[]; template?: string | null; uploaded_at?: string | null }
+    | null;
   const table = data && data.id && Array.isArray(data.offers)
-    ? { id: String(data.id), offers: data.offers, template: typeof data.template === 'string' ? data.template : null }
+    ? {
+        id: String(data.id),
+        offers: data.offers,
+        template: typeof data.template === 'string' ? data.template : null,
+        uploaded_at: typeof data.uploaded_at === 'string' ? data.uploaded_at : null,
+      }
     : null;
   cache = { table, at: Date.now() };
   return table;
@@ -76,6 +83,35 @@ async function setPending(phone: string, state: string | null) {
     await rpc('bot_pending_set', { p_key: pendingKey(phone, env('WHATSAPP_APP_SECRET')), p_state: state });
   } catch (err) {
     console.error('[whatsapp] não consegui guardar a espera da bolsa (rodou supabase/bot-whatsapp.sql?)', err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Primeira resposta do dia: o bot manda antes a data da tabela de preços.
+// O Supabase anota o dia (horário de Brasília) da última resposta por código do número.
+// Na memória da função fica um atalho para não perguntar ao banco a cada botão.
+// ---------------------------------------------------------------------------
+
+export const dayKey = (phone: string, secret: string) =>
+  createHmac('sha256', secret).update(`day:${phone}`).digest('hex');
+
+/** Dia de hoje em Brasília (AAAA-MM-DD). */
+const todaySP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+const greetedToday = new Map<string, string>();
+
+async function firstReplyToday(phone: string): Promise<boolean> {
+  const key = dayKey(phone, env('WHATSAPP_APP_SECRET'));
+  const today = todaySP();
+  if (greetedToday.get(key) === today) return false;
+  try {
+    const first = (await rpc('bot_first_today', { p_key: key })) === true;
+    if (greetedToday.size > 5000) greetedToday.clear();
+    greetedToday.set(key, today);
+    return first;
+  } catch (err) {
+    console.error('[whatsapp] não consegui conferir a 1ª mensagem do dia (rodou supabase/bot-whatsapp.sql?)', err);
+    return false;
   }
 }
 
@@ -218,7 +254,9 @@ export async function POST(request: Request): Promise<Response> {
       const reply = replyTo(m.input, table, pending);
       // Guarda antes de responder, para a próxima mensagem já encontrar a espera.
       if (reply.pending !== undefined && (reply.pending !== null || pending !== null)) await setPending(m.from, reply.pending);
-      await send(m.from, reply.messages);
+      const notice = tableDateNotice(table);
+      const out = notice && (await firstReplyToday(m.from)) ? [notice, ...reply.messages] : reply.messages;
+      await send(m.from, out);
     } catch (err) {
       console.error('[whatsapp] erro ao responder', m.from.slice(-4), err);
     }

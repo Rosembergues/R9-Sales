@@ -75,5 +75,43 @@ revoke all on function public.bot_pending_set(text, text) from public;
 grant execute on function public.bot_pending_get(text) to anon, authenticated;
 grant execute on function public.bot_pending_set(text, text) to anon, authenticated;
 
+-- ---------------------------------------------------------------------
+-- Primeira resposta do dia: o bot manda antes a data da tabela de preços.
+-- Guarda só o dia (horário de Brasília) da última resposta, por código (HMAC)
+-- do número, não o número. Também sem leitura direta (RLS sem políticas).
+-- ---------------------------------------------------------------------
+
+create table if not exists public.bot_daily_seen (
+  key text primary key check (key ~ '^[0-9a-f]{64}$'),
+  day date not null
+);
+alter table public.bot_daily_seen enable row level security;
+
+-- true = é a primeira resposta de hoje para este número (e já anota o dia).
+create or replace function public.bot_first_today(p_key text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_today date := (now() at time zone 'America/Sao_Paulo')::date;
+  v_prev date;
+begin
+  select day into v_prev from public.bot_daily_seen where key = p_key;
+  if v_prev = v_today then
+    return false;
+  end if;
+  -- Quem não fala com o bot há mais de 7 dias sai da tabela.
+  delete from public.bot_daily_seen where day < v_today - 7;
+  insert into public.bot_daily_seen (key, day) values (p_key, v_today)
+    on conflict (key) do update set day = excluded.day;
+  return true;
+end;
+$$;
+
+revoke all on function public.bot_first_today(text) from public;
+grant execute on function public.bot_first_today(text) to anon, authenticated;
+
 -- Faz a API do Supabase enxergar a função na hora (sem isso pode demorar alguns minutos).
 notify pgrst, 'reload schema';

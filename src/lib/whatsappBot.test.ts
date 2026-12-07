@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCoursePriceSheet } from './coursePrices';
-import { type BotTable, type Outgoing, handleIncoming, parseExtraInput, replyTo } from './whatsappBot';
+import { type BotTable, type Outgoing, handleIncoming, parseExtraInput, replyTo, tableDateNotice } from './whatsappBot';
 
 const HEADER = ['NOME DO CAMPUS', 'COD CURSO', 'NOME DO CURSO', 'TURNO', 'GRAU ACADEMICO', 'MODALIDADE', 'MENSALIDADE INTEGRAL',
   'OFERTA VEST', 'OFERTA MSV', 'OFERTA TE', 'OFERTA REAB', 'DURACAO', 'NOME DA BOLSA NEGOCIACAO', 'BOLSA NEGOCIACAO'];
@@ -226,4 +226,13 @@ test('esperando a bolsa: "cancelar" volta à lista; texto sem % vira busca de cu
 
   // Sem espera guardada, a resposta não mexe nela.
   assert.equal(replyTo({ type: 'text', text: 'direito' }, table).pending, undefined);
+});
+
+test('aviso da data da tabela (1ª resposta do dia): horário de Brasília; sem data, sem aviso', () => {
+  assert.deepEqual(tableDateNotice({ ...table, uploaded_at: '2026-12-07T16:20:00Z' }), {
+    kind: 'text',
+    body: '📅 Tabela de preços atualizada em *07/12/2026 às 13:20*.',
+  });
+  assert.equal(tableDateNotice(table), null);
+  assert.equal(tableDateNotice(null), null);
 });

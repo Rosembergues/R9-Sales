@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  daysAgoText,
+  formatUpdatedAt,
   COMPARISON_MESSAGE_TEMPLATE,
   comparisonText,
   computeParcelaLeve,
@@ -227,4 +229,14 @@ test('mês da 1ª mensalidade sugerido pela data', () => {
   assert.equal(defaultStartMonth(new Date(2026, 11, 7)), 1); // dezembro → janeiro
   assert.equal(defaultStartMonth(new Date(2027, 4, 10)), 7); // maio → julho
   assert.equal(defaultStartMonth(new Date(2027, 1, 10)), 2); // fevereiro → fevereiro
+});
+
+test('data da tabela: "dd/mm/aaaa às hh:mm" no fuso pedido, e hoje/ontem/há N dias', () => {
+  assert.equal(formatUpdatedAt('2026-12-07T16:20:00Z', 'America/Sao_Paulo'), '07/12/2026 às 13:20');
+  assert.equal(formatUpdatedAt('2026-12-08T01:05:00Z', 'America/Sao_Paulo'), '07/12/2026 às 22:05');
+  assert.equal(formatUpdatedAt('lixo'), '');
+  const now = new Date(2026, 11, 7, 18, 0);
+  assert.equal(daysAgoText(new Date(2026, 11, 7, 8, 0).toISOString(), now), 'hoje');
+  assert.equal(daysAgoText(new Date(2026, 11, 6, 23, 0).toISOString(), now), 'ontem');
+  assert.equal(daysAgoText(new Date(2026, 10, 30, 9, 0).toISOString(), now), 'há 7 dias');
 });
