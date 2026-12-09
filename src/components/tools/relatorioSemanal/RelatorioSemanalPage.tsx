@@ -1,24 +1,15 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, CircleDashed, Download, FileText, Loader2, Presentation, Upload, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertCircle, CheckCircle2, CircleDashed, Database, Download, Loader2, Presentation } from 'lucide-react';
 import modeloUrl from '../../../assets/relatorio-semanal-modelo.pptx?url';
-import { useDropZone } from '../../common/useDropZone';
 import { downloadBlob } from '../../../lib/download';
 import { addDaysIso, todayLocalIso } from '../../../lib/dates';
 import { errorText } from '../../../lib/errors';
-import { readPdfPage } from '../../../lib/relatorioSemanal/pdfPage';
-import { parseReport, shortPeriod } from '../../../lib/relatorioSemanal/parsers';
+import { BU_LABEL, groupLabel, shortPeriod } from '../../../lib/relatorioSemanal/labels';
 import { buildPptx, semanaDe } from '../../../lib/relatorioSemanal/pptxFill';
 import { renderCurvePng } from '../../../lib/relatorioSemanal/curveChart';
-import { buildRelatorio, duplicateWarnings, groupLabel, KIND_LABEL, type LoadedReport } from '../../../lib/relatorioSemanal/relatorio';
-import type { ParsedReport, PdfPage } from '../../../lib/relatorioSemanal/types';
+import { MAX_ATRASO_DIAS, relatorioDoSistema } from '../../../lib/relatorioSemanal/fromSystem';
 import { useBoletosDoMes } from './useBoletosDoMes';
-
-interface Arquivo {
-  id: string;
-  file: File;
-  page?: PdfPage;
-  erro?: string;
-}
+import { useDadosDoSistema } from './useDadosDoSistema';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -34,62 +25,36 @@ const Etapa: React.FC<{ ok: boolean; label: string }> = ({ ok, label }) => (
   </span>
 );
 
-/** Ferramenta "Relatório Semanal": PDFs do Power BI → PowerPoint "Resultados de Captação" preenchido. */
+/**
+ * Ferramenta "Relatório Semanal": monta o PowerPoint "Resultados de Captação" com o que a
+ * importação diária do Power BI já gravou no sistema (funil, ranking de unidades, curva,
+ * técnico) e o ranking de boletos das vendas do site. Não precisa subir PDF.
+ */
 export const RelatorioSemanalPage: React.FC = () => {
   const [dataIso, setDataIso] = useState(todayLocalIso());
   const [semanaAnterior, setSemanaAnterior] = useState(false);
-  const [arquivos, setArquivos] = useState<Arquivo[]>([]);
-  const [lendo, setLendo] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const boletos = useBoletosDoMes(dataIso);
-
-  const handleFiles = useCallback(async (files: File[]) => {
-    const pdfs = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-    if (!pdfs.length) return;
-    setLendo(true);
-    setErroGeral(null);
-    const novos: Arquivo[] = [];
-    for (const file of pdfs) {
-      const id = `${file.name}-${file.size}-${file.lastModified}`;
-      try {
-        novos.push({ id, file, page: await readPdfPage(await file.arrayBuffer(), true) });
-      } catch (err) {
-        novos.push({ id, file, erro: errorText(err, `Não consegui abrir "${file.name}".`) });
-      }
-    }
-    // Reenviar o mesmo arquivo substitui o anterior.
-    setArquivos((prev) => [...prev.filter((a) => !novos.some((n) => n.id === a.id)), ...novos]);
-    setLendo(false);
-  }, []);
-
-  const { dragging, zoneProps, inputProps } = useDropZone({ accept: '.pdf', multiple: true, disabled: lendo, onFiles: handleFiles });
-
-  // A leitura depende da data (o ano das datas dos gráficos vem dela), então é refeita quando ela muda.
-  const lidos = useMemo(
-    () =>
-      arquivos.map((a): Arquivo & { report?: ParsedReport } => {
-        if (!a.page) return a;
-        try {
-          return { ...a, report: parseReport(a.page, a.file.name, dataIso) };
-        } catch (err) {
-          return { ...a, erro: errorText(err, `Não consegui ler "${a.file.name}".`) };
-        }
-      }),
-    [arquivos, dataIso]
-  );
-
-  const validos: LoadedReport[] = lidos.flatMap((a) => (a.report ? [{ fileName: a.file.name, report: a.report }] : []));
-  const avisos = duplicateWarnings(validos);
-  const relatorio = buildRelatorio(validos, dataIso, boletos.ranking ?? undefined);
-  const excesso = relatorio.grupos.length > 3;
+  const sistema = useDadosDoSistema(dataIso);
 
   const semanaIso = semanaAnterior ? addDaysIso(dataIso, -7) : dataIso;
-  const semana = semanaDe(semanaIso);
+  const semana = useMemo(() => semanaDe(semanaIso), [semanaIso]);
   const mes = MESES[Number(dataIso.slice(5, 7)) - 1];
-  const temAlgo = relatorio.grupos.length > 0 || Boolean(relatorio.tecnico);
+
+  const resultado = useMemo(
+    () =>
+      sistema.dados
+        ? relatorioDoSistema({ ...sistema.dados, dataIso, semana, boletos: boletos.ranking ?? undefined })
+        : null,
+    [sistema.dados, dataIso, semana, boletos.ranking]
+  );
+  const relatorio = resultado?.relatorio;
+  const temAlgo = Boolean(relatorio && (relatorio.grupos.length > 0 || relatorio.tecnico));
+  const faltando = [...new Set(resultado?.grupos.flatMap((g) => g.importacoesFaltando) ?? [])].sort();
 
   const gerar = async () => {
+    if (!relatorio) return;
     setGerando(true);
     setErroGeral(null);
     try {
@@ -116,9 +81,9 @@ export const RelatorioSemanalPage: React.FC = () => {
           <h2 className="text-lg font-black text-slate-900">Relatório Semanal</h2>
         </div>
         <p className="text-xs text-slate-500 mt-1.5 max-w-2xl">
-          Solte os PDFs do Power BI (Funil de Captação - Sava, Ranking Unidades e Curva Funil de cada BU, e Cursos
-          Técnicos). A BU e o período saem do próprio PDF. O ranking de boletos vem das vendas lançadas aqui no site.
-          O resultado é o PowerPoint "Resultados de Captação" preenchido, pronto para baixar.
+          Monta o PowerPoint "Resultados de Captação" com os dados que a importação diária do Power BI já gravou no
+          sistema (funil, ranking de unidades, curva e técnico) e o ranking de boletos das vendas lançadas aqui. Não
+          precisa subir PDF: escolha a data da reunião e gere.
         </p>
       </div>
 
@@ -147,81 +112,70 @@ export const RelatorioSemanalPage: React.FC = () => {
         </label>
       </div>
 
-      <div
-        {...zoneProps}
-        aria-label="PDFs do Power BI: arraste aqui ou clique para selecionar"
-        className={`rounded-2xl border-2 border-dashed p-8 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#0052cc] ${
-          dragging ? 'border-[#0052cc] bg-blue-50' : 'border-gray-300 bg-white hover:bg-gray-50'
-        }`}
-      >
-        <input {...inputProps} />
-        {lendo ? <Loader2 className="w-6 h-6 text-[#0052cc] animate-spin" /> : <Upload className="w-6 h-6 text-slate-400" />}
-        <p className="text-xs font-semibold text-slate-600">{lendo ? 'Lendo os PDFs...' : 'Arraste os PDFs aqui ou clique para selecionar'}</p>
-        <p className="text-[10px] text-slate-400">Pode soltar todos de uma vez (.pdf)</p>
-      </div>
-
-      {lidos.length > 0 && (
-        <div className="rounded-2xl border border-gray-200 bg-white divide-y divide-gray-100">
-          {lidos.map((a) => (
-            <div key={a.id} className="flex items-start gap-3 px-4 py-2.5">
-              {a.report ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-slate-800 truncate">{a.file.name}</p>
-                <p className={`text-[11px] ${a.report ? 'text-slate-500' : 'text-red-600'}`}>
-                  {a.report
-                    ? `${KIND_LABEL[a.report.kind]} · ${
-                        a.report.kind === 'tecnico' ? `Técnico ${shortPeriod(a.report.period)}` : groupLabel(a.report.bu, a.report.period)
-                      }`
-                    : a.erro}
-                </p>
-              </div>
-              <button
-                onClick={() => setArquivos((prev) => prev.filter((x) => x.id !== a.id))}
-                className="text-slate-400 hover:text-red-500 transition-colors cursor-pointer"
-                title="Remover"
-                aria-label={`Remover ${a.file.name}`}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {(avisos.length > 0 || excesso || erroGeral) && (
-        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1">
-          {[...avisos, ...(excesso ? ['O modelo comporta até 3 BUs/períodos. Remova os PDFs que sobram.'] : []), ...(erroGeral ? [erroGeral] : [])].map((m, i) => (
+      {(sistema.error || erroGeral || faltando.length > 0) && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-2">
+          {[sistema.error, erroGeral].filter(Boolean).map((m, i) => (
             <div key={i} className="flex items-start gap-2 text-xs text-amber-800">
               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{m}</span>
             </div>
           ))}
+          {faltando.length > 0 && (
+            <div className="flex items-start gap-2 text-xs text-amber-800">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p>
+                  Sem importação do Power BI em {faltando.map(ddmm).join(', ')}: na "Curva da semana" os dias que dependem
+                  delas ficam em branco. Para recuperar, no computador da importação rode (um por dia):
+                </p>
+                <pre className="text-[11px] bg-white/70 border border-amber-200 rounded-lg px-2 py-1 overflow-x-auto">
+                  {faltando.map((d) => `python scripts\\run_daily_import.py --data ${d}`).join('\n')}
+                </pre>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-wide text-slate-700">O que vai no PowerPoint</p>
-        {relatorio.grupos.length === 0 && !relatorio.tecnico && (
+        <p className="text-[11px] font-black uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
+          <Database className="w-3.5 h-3.5" /> O que vai no PowerPoint
+        </p>
+        {sistema.loading && (
           <p className="flex items-center gap-2 text-xs text-slate-400">
-            <FileText className="w-4 h-4" /> Nenhum relatório carregado ainda.
+            <Loader2 className="w-4 h-4 animate-spin" /> carregando a importação do Power BI...
           </p>
         )}
-        {relatorio.grupos.map((g) => (
+        {resultado?.grupos.map((g) => (
           <div key={`${g.bu}${g.period}`} className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold text-slate-800 w-44">{groupLabel(g.bu, g.period)}</span>
-            <Etapa ok={Boolean(g.funil)} label="Funil" />
-            <Etapa ok={Boolean(g.ranking)} label="Rank de unidades" />
-            <Etapa ok={Boolean(g.curva)} label="Curva" />
+            <Etapa ok={Boolean(g.funil)} label={g.funil ? `Funil · ${ddmm(g.funil)}` : 'Funil · sem dado'} />
+            <Etapa ok={Boolean(g.ranking)} label={g.ranking ? `Rank de unidades · ${ddmm(g.ranking)}` : 'Rank de unidades · sem dado'} />
+            <Etapa ok={g.diasCurva > 0} label={`Curva · ${g.diasCurva} dia(s) com dado`} />
           </div>
         ))}
-        {relatorio.tecnico && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-800 w-44">Curso Técnico {shortPeriod(relatorio.tecnico.period)}</span>
-            <Etapa ok label="Funil" />
+        {resultado?.semDadoRecente.map((bu) => (
+          <div key={bu} className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-400 w-44">{BU_LABEL[bu]}</span>
+            <Etapa ok={false} label={`sem importação nos ${MAX_ATRASO_DIAS} dias antes da data (slides saem)`} />
+          </div>
+        ))}
+        {resultado && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold text-slate-800 w-44">
+              Curso Técnico{resultado.tecnico ? ` ${shortPeriod(resultado.tecnico.period)}` : ''}
+            </span>
+            {resultado.tecnico ? (
+              <>
+                <Etapa ok label={`Funil · ${ddmm(resultado.tecnico.funil)}`} />
+                <Etapa
+                  ok={Boolean(resultado.tecnico.cursos)}
+                  label={resultado.tecnico.cursos ? `Por curso · ${ddmm(resultado.tecnico.cursos)}` : 'Por curso · sem dado'}
+                />
+              </>
+            ) : (
+              <Etapa ok={false} label="sem importação recente (slide sai)" />
+            )}
           </div>
         )}
         <div className="flex items-center gap-2 flex-wrap">
@@ -240,15 +194,16 @@ export const RelatorioSemanalPage: React.FC = () => {
           )}
         </div>
         <p className="text-[10px] text-slate-400">
-          Slide sem PDF sai do arquivo (não fica com número antigo). A tabela "Curva da semana" mostra {ddmm(semana[0])} a{' '}
-          {ddmm(semana[6])}.
+          A data ao lado de cada item é a da importação usada (ela traz os números até o dia anterior). Slide sem dado sai
+          do arquivo. A tabela "Curva da semana" mostra {ddmm(semana[0])} a {ddmm(semana[6])}. Do modelo saíram as
+          linhas CLAS e SAVA do funil e a curva AA-1.
         </p>
       </div>
 
       <div className="flex justify-center">
         <button
           onClick={gerar}
-          disabled={!temAlgo || excesso || gerando || lendo}
+          disabled={!temAlgo || gerando || sistema.loading}
           className="px-5 py-2.5 bg-[#0052cc] hover:bg-[#00478f] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
         >
           {gerando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}

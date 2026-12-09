@@ -1,16 +1,19 @@
 /**
- * Preenche o modelo "Resultados de Captação" (PowerPoint) com os dados lidos dos PDFs.
+ * Preenche o modelo "Resultados de Captação" (PowerPoint) com os dados do sistema
+ * (importação diária do Power BI e vendas do site).
  *
  * Ordem dos slides no modelo:
  *   1 capa · 2-4, 5-7, 8-10 = três blocos (Funil, Ranking, Curva) de uma BU/período cada ·
  *   11 Curso Técnico · 12 Rank de boletos · 13 encerramento.
  * Qualquer BU pode ir em qualquer bloco. Bloco, slide técnico ou de boletos sem dados sai
  * do arquivo (melhor faltar um slide do que mostrar número da semana passada).
+ * Do modelo saem também as linhas CLAS e SAVA do funil e a série AA-1 da curva,
+ * que não vêm do sistema.
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { buildXlsx } from '../simpleXlsx';
 import { parseLocalIso } from '../dates';
-import { BU_LABEL, norm, shortPeriod } from './parsers';
+import { BU_LABEL, norm, shortPeriod } from './labels';
 import {
   NS, all, kid, kids, parseXml, resizeTableBody, rowCells, serializeXml, setCell, setCellFill,
   setRuns, setText, shapeByName, tableRows,
@@ -183,9 +186,23 @@ function r9Row(ranking: RankingData | undefined) {
   return i < 0 ? null : { row: ranking.rows[i], pos: i + 1 };
 }
 
+/** Linha de cada etapa na tabela do modelo (as linhas 3 = CLAS e 6 = SAVA saem). */
 const FUNIL_TABELA: [keyof FunilData['rows'], number][] = [
-  ['INSC', 2], ['CLAS', 3], ['M.FIN', 4], ['M.ACAD', 5], ['SAVA', 6],
+  ['INSC', 2], ['M.FIN', 4], ['M.ACAD', 5],
 ];
+const FUNIL_LINHAS_REMOVIDAS = [6, 3];
+
+const FONTE_SISTEMA = 'Fonte: R9 Hub · importação diária do Power BI · campus R9 - Taquara';
+
+function removeElement(el: Element | undefined) {
+  el?.parentNode?.removeChild(el);
+}
+
+/** Move uma forma na horizontal (EMU). */
+function shiftX(shape: Element, dx: number) {
+  const off = kid(all(shape, NS.a, 'xfrm')[0], NS.a, 'off');
+  if (off) off.setAttribute('x', String(Number(off.getAttribute('x')) + dx));
+}
 
 function fillFunil(doc: Document, g: BuGroup) {
   const f = g.funil!;
@@ -216,6 +233,8 @@ function fillFunil(doc: Document, g: BuGroup) {
     setText(evolucao, VAZIO, COR.marinho);
   }
 
+  setText(shapeByName(doc, 'TextBox 26'), `${FONTE_SISTEMA} · evolução em 7 dias: Ranking Unidades (Real – D-7)`);
+
   const rows = tableRows(shapeByName(doc, 'Tabela Funil'));
   for (const [etapa, idx] of FUNIL_TABELA) {
     const r: FunilRow = f.rows[etapa];
@@ -232,6 +251,7 @@ function fillFunil(doc: Document, g: BuGroup) {
       setCell(cells[i + 1], fmt(v), cor);
     });
   }
+  for (const idx of FUNIL_LINHAS_REMOVIDAS) removeElement(rows[idx]);
 }
 
 function fillRanking(doc: Document, g: BuGroup) {
@@ -246,6 +266,7 @@ function fillRanking(doc: Document, g: BuGroup) {
   setText(shapeByName(doc, 'TextBox 13'), fmtInt(r9.row.real));
   const v = r9.row.varD7 ?? 0;
   setRuns(shapeByName(doc, 'TextBox 16'), [v > 0 ? '+' : v < 0 ? '−' : '', String(Math.abs(Math.round(v)))]);
+  setText(shapeByName(doc, 'TextBox 19'), 'Fonte: R9 Hub · importação diária do Ranking Unidades · Mat. Fin. x Unidade · polo próprio');
 
   const frame = shapeByName(doc, 'Tabela Ranking');
   const linhas = resizeTableBody(frame, { header: 1, footer: 1, count: n });
@@ -305,13 +326,22 @@ async function fillCurva(
   const c = g.curva!;
   setText(shapeByName(doc, 'Title 1'), `CURVA ${BU_LABEL[g.bu]} ${shortPeriod(g.period)}`);
   setText(shapeByName(doc, 'TextBox 30'), textoAcad(c.acad));
+  setText(shapeByName(doc, 'TextBox 31'), `${FONTE_SISTEMA} · dia sem importação fica em branco`);
+
+  // Legenda sem AA-1: tira a bolinha e o texto e puxa as outras três para a esquerda.
+  const aa1 = shapeByName(doc, 'Oval 4');
+  const offAa1 = Number(kid(all(aa1, NS.a, 'xfrm')[0], NS.a, 'off')?.getAttribute('x'));
+  const offAa = Number(kid(all(shapeByName(doc, 'Oval 6'), NS.a, 'xfrm')[0], NS.a, 'off')?.getAttribute('x'));
+  const dx = offAa1 - offAa;
+  for (const nome of ['Oval 6', 'TextBox 7', 'Oval 8', 'TextBox 9', 'Oval 10', 'TextBox 11']) shiftX(shapeByName(doc, nome), dx);
+  removeElement(aa1);
+  removeElement(shapeByName(doc, 'TextBox 5'));
 
   const mapa = (s: { date: string; value: number }[]) => new Map(s.map((p) => [p.date, p.value]));
   const aa = mapa(c.diaria.aa);
   const meta = mapa(c.diaria.meta);
   const real = mapa(c.diaria.realizado);
-  // Dia já passado sem ponto no gráfico = nenhuma matrícula; dia de hoje em diante fica em branco.
-  const ultimoDia = c.diaria.realizado.at(-1)?.date ?? '';
+  // Só dias com valor exato (importação do dia e do dia seguinte); os outros ficam em branco.
   const rows = tableRows(shapeByName(doc, 'Curva da semana'));
   opts.semana.forEach((dia, i) => {
     const cells = rowCells(rows[i + 1]);
@@ -319,8 +349,7 @@ async function fillCurva(
     setCell(cells[0], ddmmaa(dia));
     setCell(cells[1], n(aa.get(dia)));
     setCell(cells[2], n(meta.get(dia)));
-    const r = real.get(dia) ?? (dia < opts.dataIso && dia <= ultimoDia ? 0 : undefined);
-    setCell(cells[3], n(r));
+    setCell(cells[3], n(real.get(dia)));
   });
 
   // Gráfico acumulado: troca a imagem do slide por uma desenhada com os dados novos.
@@ -371,7 +400,7 @@ function fillTecnico(doc: Document, t: { period: string; data: TecnicoData }) {
   const semMeta = !(insc.finalMeta ?? 0);
   setText(
     shapeByName(doc, 'TextBox 24'),
-    `Fonte: painel Cursos Técnicos – Funil de Captação · Escola Estácio R9 Taquara${semMeta ? ` · sem meta cadastrada para ${p}` : ''}`
+    `Fonte: R9 Hub · importação diária do funil Cursos Técnicos · Escola Estácio R9 Taquara${semMeta ? ` · sem meta cadastrada para ${p}` : ''}`
   );
 }
 

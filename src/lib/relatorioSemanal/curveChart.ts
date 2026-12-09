@@ -1,13 +1,12 @@
 /**
  * Desenha o gráfico "Mat. financeiras – curva acumulada" do slide da Curva (PNG 1920×1029,
- * no mesmo estilo da imagem do modelo: linhas AA-1, AA, Meta e Realizado, eixo em "Mil").
+ * no mesmo estilo da imagem do modelo: linhas AA, Meta e Realizado, eixo em "Mil").
  */
 import type { CurvaAcumulada, CurvePoint } from './types';
 
 export const CURVE_SIZE = { w: 1920, h: 1029 };
 
 export const CURVE_COLORS: Record<keyof CurvaAcumulada, string> = {
-  aa1: '#36c7f7',
   aa: '#f5a6a6',
   meta: '#71c77d',
   realizado: '#000000',
@@ -61,7 +60,7 @@ export async function renderCurvePng(c: CurvaAcumulada): Promise<Uint8Array> {
 
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  for (const serie of ['aa1', 'aa', 'meta', 'realizado'] as const) {
+  for (const serie of ['aa', 'meta', 'realizado'] as const) {
     const pts = c[serie];
     if (pts.length < 2) continue;
     ctx.strokeStyle = CURVE_COLORS[serie];

@@ -1,34 +1,9 @@
-/** Formatos do Relatório Semanal: o que sai dos PDFs e o que entra no PowerPoint. */
-
-export interface PdfText {
-  str: string;
-  /** Início do texto (esquerda). */
-  x: number;
-  /** Linha de base do texto (y cresce para cima). */
-  y: number;
-  w: number;
-}
-
-export interface PdfPath {
-  kind: 'stroke' | 'fill';
-  /** Cor em #rrggbb minúsculo ('' se o PDF usou outro espaço de cor). */
-  color: string;
-  subpaths: { x: number; y: number }[][];
-}
-
-export interface PdfPage {
-  width: number;
-  height: number;
-  texts: PdfText[];
-  paths: PdfPath[];
-}
+/** Formatos do Relatório Semanal: o que sai do sistema e o que entra no PowerPoint. */
 
 /** BU como aparece nos títulos do PowerPoint. */
-export type Bu = 'pres' | 'pres_semi' | 'dig';
+export type Bu = 'pres' | 'dig';
 
-export type ReportKind = 'funil' | 'ranking' | 'curva' | 'tecnico';
-
-/** Valor lido do PDF: número, ou null quando a célula vem vazia. */
+/** Valor que pode faltar (célula vazia no relatório). */
 export type Num = number | null;
 
 export interface FunilRow {
@@ -47,7 +22,8 @@ export interface FunilRow {
   finalPctAa: Num;
 }
 
-export const FUNIL_ETAPAS = ['INSC', 'CLAS', 'M.FIN', 'M.ACAD', 'SAVA'] as const;
+/** Etapas do slide do funil (CLAS e SAVA saíram: não vêm do sistema). */
+export const FUNIL_ETAPAS = ['INSC', 'M.FIN', 'M.ACAD'] as const;
 export type FunilEtapa = (typeof FUNIL_ETAPAS)[number];
 
 export interface FunilData {
@@ -79,7 +55,6 @@ export interface RankingData {
 export type DayValue = { date: string; value: number };
 
 export interface CurvaSeries {
-  aa1: DayValue[];
   aa: DayValue[];
   meta: DayValue[];
   realizado: DayValue[];
@@ -89,14 +64,13 @@ export interface CurvaSeries {
 export type CurvePoint = { t: number; value: number };
 
 export interface CurvaAcumulada {
-  aa1: CurvePoint[];
   aa: CurvePoint[];
   meta: CurvePoint[];
   realizado: CurvePoint[];
 }
 
 export interface CurvaData {
-  /** Curva diária de mat. financeiras (valores do dia). */
+  /** Curva diária de mat. financeiras (valores do dia). Dia sem dado não aparece. */
   diaria: CurvaSeries;
   /** Curva acumulada de mat. financeiras (para o desenho do gráfico). */
   acumulada: CurvaAcumulada;
@@ -125,13 +99,6 @@ export interface TecnicoData {
   rows: Record<TecnicoEtapa, TecnicoRow>;
   cursos: { curso: string; insc: Num; fin: Num; finDoc: Num; acad: Num }[];
 }
-
-/** Um PDF lido e reconhecido. */
-export type ParsedReport =
-  | { kind: 'funil'; bu: Bu; period: string; data: FunilData }
-  | { kind: 'ranking'; bu: Bu; period: string; data: RankingData }
-  | { kind: 'curva'; bu: Bu; period: string; data: CurvaData }
-  | { kind: 'tecnico'; period: string; data: TecnicoData };
 
 /** Ranking de boletos do mês (vem das vendas do próprio site). */
 export interface BoletosRanking {

@@ -33,8 +33,18 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:  # noqa: BLE001
         pass
 
-from parse_bi_pdf import parse_funil_captacao, parse_ranking_unidades  # noqa: E402
-from supabase_writer import write_funil_etapas, write_funil_result, write_ranking_result  # noqa: E402
+from parse_bi_pdf import (  # noqa: E402
+    parse_funil_captacao,
+    parse_ranking_tabela,
+    parse_ranking_unidades,
+    parse_tecnico_cursos,
+)
+from supabase_writer import (  # noqa: E402
+    write_funil_etapas,
+    write_funil_result,
+    write_ranking_result,
+    write_report_detail,
+)
 
 try:
     from dotenv import load_dotenv
@@ -97,6 +107,21 @@ def ignorado_por_nome(pdf_path: Path) -> bool:
     return pdf_path.stem.casefold().startswith(IGNORAR_POR_NOME)
 
 
+def _gravar_detalhe(pdf_path: Path, avisos: list[str] | None, report: str, scope: str, periodo: str,
+                    hoje: str, ler) -> None:
+    """Tabela inteira para o Relatorio Semanal. Se falhar, o principal ja foi
+    gravado: o PDF vai para "processados" e o aviso aparece no popup."""
+    try:
+        dados = ler()
+        write_report_detail(report, scope, periodo, hoje, dados)
+        n = len(dados.get("rows") or dados.get("cursos") or [])
+        print(f"               tabela {report} gravada: {n} linha(s)")
+    except Exception as exc:  # noqa: BLE001
+        print(f"  AVISO       {pdf_path.name}: tabela {report} (Relatorio Semanal) nao gravada: {exc}")
+        if avisos is not None:
+            avisos.append(f"{pdf_path.name}: tabela {report} (Relatorio Semanal) nao gravada ({exc}).")
+
+
 def processar_um(pdf_path: Path, hoje: str, avisos: list[str] | None = None) -> bool:
     """Processa um PDF. True se gravou dados no banco; False se foi ignorado.
     Problemas que nao invalidam o PDF (ex.: etapas do funil) vao em `avisos`."""
@@ -120,6 +145,9 @@ def processar_um(pdf_path: Path, hoje: str, avisos: list[str] | None = None) -> 
             print(f"  AVISO       {pdf_path.name}: etapas do funil nao gravadas: {exc}")
             if avisos is not None:
                 avisos.append(f"{pdf_path.name}: etapas do funil (Desempenho) nao gravadas ({exc}).")
+        if resultado.goal_group == "tecnico_presencial":
+            _gravar_detalhe(pdf_path, avisos, "tecnico_cursos", "tecnico_presencial", resultado.academic_period,
+                            hoje, lambda: {"cursos": parse_tecnico_cursos(pdf_path)})
     elif tipo == "ranking_unidades":
         resultado = parse_ranking_unidades(pdf_path)
         write_ranking_result(resultado, hoje)
@@ -127,6 +155,8 @@ def processar_um(pdf_path: Path, hoje: str, avisos: list[str] | None = None) -> 
               f"rank={resultado.our_rank} nosso_real={resultado.our_real} mercado_real={resultado.market_real}")
         for aviso in resultado.avisos:
             print(f"  AVISO       {pdf_path.name}: {aviso}")
+        _gravar_detalhe(pdf_path, avisos, "ranking_unidades", resultado.bu, resultado.academic_period,
+                        hoje, lambda: parse_ranking_tabela(pdf_path))
     elif tipo == "curva_funil":
         print(f"  IGNORADO    {pdf_path.name}: relatorio 'Curva Funil' e so grafico, nao tem dado pra extrair.")
         return False

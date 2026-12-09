@@ -173,9 +173,44 @@ def write_funil_etapas(result: FunilResult, reference_date: str) -> int:
                 timeout=TIMEOUT,
             )
         if resp.status_code >= 300:
+            sql = "relatorio-semanal-sistema.sql" if etapa == "findoc" else "desempenho-funil.sql"
             raise RuntimeError(
                 f"Supabase recusou a etapa {etapa} do funil ({resp.status_code}): {resp.text} "
-                "(ja rodou supabase/desempenho-funil.sql?)"
+                f"(ja rodou supabase/{sql}?)"
             )
         gravadas += 1
     return gravadas
+
+
+def write_report_detail(report: str, scope: str, academic_period: str, reference_date: str, data) -> None:
+    """Tabela inteira de um relatorio (Relatorio Semanal; ver
+    supabase/relatorio-semanal-sistema.sql): report = "ranking_unidades"
+    (scope = bu_presencial/bu_digital) ou "tecnico_cursos" (scope =
+    tecnico_presencial). Reenviar o mesmo dia so atualiza."""
+    row = {
+        "report": report,
+        "scope": scope,
+        "academic_period": academic_period,
+        "reference_date": reference_date,
+        "data": data,
+    }
+    if _usa_token():
+        resp = requests.post(
+            f"{_base_url()}/rpc/ingest_report_detail",
+            json={"p_token": os.environ["SUPABASE_INGEST_TOKEN"], "p_row": row},
+            headers=_headers(),
+            timeout=TIMEOUT,
+        )
+    else:
+        resp = requests.post(
+            f"{_base_url()}/bi_report_details",
+            json=row,
+            headers={**_headers(), "Prefer": "resolution=merge-duplicates"},
+            params={"on_conflict": "report,scope,academic_period,reference_date"},
+            timeout=TIMEOUT,
+        )
+    if resp.status_code >= 300:
+        raise RuntimeError(
+            f"Supabase recusou a tabela {report} ({resp.status_code}): {resp.text} "
+            "(ja rodou supabase/relatorio-semanal-sistema.sql?)"
+        )

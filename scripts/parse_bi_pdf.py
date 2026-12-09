@@ -149,8 +149,10 @@ class EtapaFunil:
     meta_final: float | None = None
 
 
-#: Etapas guardadas para a pagina de Desempenho, na ordem da tela.
-ETAPAS = ("insc", "mfin", "macad")
+#: Etapas guardadas em official_funnel_snapshots (Desempenho e Relatorio
+#: Semanal). "findoc" (FIN. DOC) so existe no tecnico e fica por ultimo: se o
+#: banco ainda nao aceitar essa etapa, as outras ja foram gravadas.
+ETAPAS = ("insc", "mfin", "macad", "findoc")
 
 
 @dataclass
@@ -183,8 +185,8 @@ def _etapa_dos_tokens(linha: str) -> EtapaFunil | None:
 # ("INSC\n2,173 2,819 ...").
 _ROTULOS_SAVA = {"insc": r"INSC", "mfin": r"M\.\s*FIN", "macad": r"M\.\s*ACAD"}
 # No tecnico os numeros vem na linha ANTERIOR ao rotulo, e as etapas se chamam
-# INSC / FIN / ACAD ("FIN. DOC" e outra etapa, que nao usamos).
-_ROTULOS_TECNICO = {"insc": r"INSC", "mfin": r"FIN", "macad": r"ACAD"}
+# INSC / FIN / FIN. DOC / ACAD.
+_ROTULOS_TECNICO = {"insc": r"INSC", "mfin": r"FIN", "macad": r"ACAD", "findoc": r"FIN\.\s*DOC"}
 
 
 def _etapas_sava(text: str) -> dict[str, EtapaFunil]:
@@ -330,3 +332,142 @@ def parse_ranking_unidades_text(text: str, nome_arquivo: str) -> RankingResult:
 
 def parse_ranking_unidades(pdf_path: str | Path) -> RankingResult:
     return parse_ranking_unidades_text(_full_text(pdf_path), str(pdf_path))
+
+
+# ---------------------------------------------------------------------------
+# Tabelas inteiras (Relatorio Semanal): ranking de todas as unidades e
+# funil do tecnico por curso.
+#
+# No texto extraido as celulas vazias somem ("10 4 4 0" no lugar de
+# "10 - 4 4 0 -"), entao aqui a leitura e pela POSICAO das palavras: as
+# colunas saem das linhas completas e cada numero vai para a coluna mais
+# proxima na horizontal.
+# ---------------------------------------------------------------------------
+
+_TOKEN_NUM = re.compile(r"^-?(?:[\d.,]+%?|\(Blank\))$")
+
+
+def _num_celula(raw: str | None) -> float | None:
+    if raw is None:
+        return None
+    return _to_number(raw.rstrip("%"))
+
+
+def _linhas_de_palavras(words: list[dict], tolerancia: float = 3.0) -> list[list[dict]]:
+    """Agrupa as palavras (pdfplumber.extract_words) em linhas, de cima para baixo."""
+    linhas: list[list[dict]] = []
+    for w in sorted(words, key=lambda w: (w["top"], w["x0"])):
+        if linhas and abs(linhas[-1][0]["top"] - w["top"]) <= tolerancia:
+            linhas[-1].append(w)
+        else:
+            linhas.append([w])
+    return [sorted(ln, key=lambda w: w["x0"]) for ln in linhas]
+
+
+def _texto(linha: list[dict]) -> str:
+    return " ".join(w["text"] for w in linha)
+
+
+def _separar_nome(linha: list[dict]) -> tuple[str, list[dict]]:
+    """Nome (palavras antes do 1o numero, sem icones) e as palavras numericas."""
+    i = next((k for k, w in enumerate(linha) if _TOKEN_NUM.match(w["text"])), len(linha))
+    partes = [w["text"] for w in linha[:i]]
+    # Icone de subiu/desceu antes do nome (caractere sem letra/numero).
+    while partes and not re.search(r"\w", partes[0]):
+        partes.pop(0)
+    nome = " ".join(partes).strip()
+    return nome, [w for w in linha[i:] if _TOKEN_NUM.match(w["text"])]
+
+
+def _ler_tabela(linhas: list[list[dict]], ncols: int) -> list[tuple[str, list[str | None]]]:
+    """Linhas da tabela como (nome, celulas). As colunas vem das linhas com
+    todas as `ncols` celulas; nas outras, cada numero vai para a coluna mais
+    proxima (pela borda direita: numeros sao alinhados a direita)."""
+    partes = [_separar_nome(ln) for ln in linhas]
+    completas = [nums for _, nums in partes if len(nums) == ncols]
+    if not completas:
+        raise ValueError("nenhuma linha completa para achar as colunas")
+    centros = [sum(n[i]["x1"] for n in completas) / len(completas) for i in range(ncols)]
+    saida: list[tuple[str, list[str | None]]] = []
+    for nome, nums in partes:
+        if not nome and not nums:
+            continue
+        if not nums:
+            # Nome quebrado em duas linhas: o pedaco de baixo completa o de cima.
+            if saida:
+                saida[-1] = (f"{saida[-1][0]} {nome}".strip(), saida[-1][1])
+            continue
+        celulas: list[str | None] = [None] * ncols
+        for w in nums:
+            col = min(range(ncols), key=lambda i: abs(centros[i] - w["x1"]))
+            celulas[col] = w["text"]
+        saida.append((nome, celulas))
+    return saida
+
+
+RANKING_COLUNAS = ("rkn", "aa", "d7", "real", "var_d7", "meta", "pct_aa", "pct_meta_d7", "pct_meta", "pp")
+
+
+def parse_ranking_tabela_words(words: list[dict], nome_arquivo: str) -> dict:
+    """Tabela "MAT FIN X UNIDADE" inteira: {"rows": [...], "total": {...}},
+    na ordem do PDF (por % de atingimento da meta)."""
+    linhas = _linhas_de_palavras(words)
+    ini = next((i for i, ln in enumerate(linhas)
+                if {"UNIDADE", "RKN"} <= {w["text"].upper() for w in ln}), None)
+    if ini is None:
+        raise ValueError(f"Nao encontrei o cabecalho da tabela do ranking em {nome_arquivo}")
+    corpo: list[list[dict]] = []
+    for ln in linhas[ini + 1:]:
+        corpo.append(ln)
+        if _texto(ln).strip().lower().startswith("total"):
+            break
+    else:
+        raise ValueError(f"Nao encontrei a linha Total do ranking em {nome_arquivo}")
+
+    rows: list[dict] = []
+    total: dict | None = None
+    for nome, celulas in _ler_tabela(corpo, len(RANKING_COLUNAS)):
+        valores = {c: _num_celula(v) for c, v in zip(RANKING_COLUNAS, celulas)}
+        if nome.lower() == "total":
+            valores.pop("rkn")
+            total = valores
+        else:
+            rkn = valores["rkn"]
+            rows.append({"unidade": nome, **valores, "rkn": int(rkn) if rkn is not None else None})
+    if not rows or total is None:
+        raise ValueError(f"Tabela do ranking vazia em {nome_arquivo}")
+    return {"rows": rows, "total": total}
+
+
+def parse_tecnico_cursos_words(words: list[dict], nome_arquivo: str) -> list[dict]:
+    """Tabela "Curso" do funil tecnico: INSC / M. FIN / M. FIN DOC / M. ACAD atuais."""
+    linhas = _linhas_de_palavras(words)
+    ini = next((i for i, ln in enumerate(linhas)
+                if ln and ln[0]["text"].upper() == "CURSO" and "INSC" in _texto(ln).upper()), None)
+    if ini is None:
+        return []
+    corpo: list[list[dict]] = []
+    for ln in linhas[ini + 1:]:
+        if ln and ln[0]["text"].lower() == "campus":
+            break
+        corpo.append(ln)
+    cursos = []
+    for nome, c in _ler_tabela(corpo, 8):
+        cursos.append({"curso": nome, "insc": _num_celula(c[0]), "fin": _num_celula(c[2]),
+                       "fin_doc": _num_celula(c[4]), "acad": _num_celula(c[6])})
+    return cursos
+
+
+def _palavras(pdf_path: str | Path) -> list[dict]:
+    import pdfplumber
+
+    with pdfplumber.open(pdf_path) as pdf:
+        return pdf.pages[0].extract_words(keep_blank_chars=False, use_text_flow=False)
+
+
+def parse_ranking_tabela(pdf_path: str | Path) -> dict:
+    return parse_ranking_tabela_words(_palavras(pdf_path), str(pdf_path))
+
+
+def parse_tecnico_cursos(pdf_path: str | Path) -> list[dict]:
+    return parse_tecnico_cursos_words(_palavras(pdf_path), str(pdf_path))

@@ -18,7 +18,9 @@ from parse_bi_pdf import (  # noqa: E402
     FILTER_ICON,
     _to_number,
     parse_funil_captacao_text,
+    parse_ranking_tabela_words,
     parse_ranking_unidades_text,
+    parse_tecnico_cursos_words,
 )
 
 I = FILTER_ICON
@@ -111,6 +113,7 @@ class Funil(unittest.TestCase):
         self.assertEqual((e["insc"].atual, e["insc"].meta_final), (59, 248))
         self.assertEqual((e["mfin"].aa, e["mfin"].meta, e["mfin"].atual), (29, 27, 19))
         self.assertEqual((e["macad"].atual, e["macad"].meta_final), (0, 75))
+        self.assertEqual((e["findoc"].aa, e["findoc"].meta, e["findoc"].atual, e["findoc"].meta_final), (6, 2, 12, 88))
 
     def test_periodo_invalido(self):
         with self.assertRaisesRegex(ValueError, "Periodo"):
@@ -167,3 +170,57 @@ class Arquivar(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def palavras(linhas: list[tuple[float, list[tuple[float, str]]]]) -> list[dict]:
+    """Palavras como o pdfplumber devolve: (top, [(x1, texto), ...]) por linha."""
+    out = []
+    for top, ws in linhas:
+        for x1, txt in ws:
+            out.append({"text": txt, "top": top, "x0": x1 - 5 * len(txt), "x1": x1})
+    return out
+
+
+COLS_RANKING = [300, 340, 380, 420, 460, 500, 550, 600, 650, 700]
+
+
+def linha_ranking(top: float, nome: str, valores: list[str | None]) -> tuple[float, list[tuple[float, str]]]:
+    ws, x = [], 30
+    for p in nome.split():  # palavras do nome em sequencia, sem sobrepor
+        x += 5 * len(p) + 4
+        ws.append((x, p))
+    ws += [(x, v) for x, v in zip(COLS_RANKING, valores) if v is not None]
+    return top, ws
+
+
+class TabelasInteiras(unittest.TestCase):
+    def test_ranking_com_celula_vazia_e_nome_com_traco(self):
+        w = palavras([
+            (100, [(40, "UNIDADE"), (300, "RKN"), (340, "AA"), (700, "PP")]),
+            linha_ranking(120, " R9 - TAQUARA", ["2", "164", "112", "131", "19", "133", "79.9%", "91.3%", "98.5%", "7.2"]),
+            # Linha real do "Rankings DIGITAL" de 09/12: AA e META vazios.
+            linha_ranking(130, "BARRA III - VARGEM PEQUENA", ["10", None, "4", "4", "0", None, "0.0%", "0.0%", "0.0%", "0.0"]),
+            linha_ranking(140, "Total", [None, "1,332", "888", "1,012", "124", "1,098", "76.0%", "88.5%", "92.1%", "3.6"]),
+            (160, [(40, "rodape"), (300, "99")]),
+        ])
+        t = parse_ranking_tabela_words(w, "x.pdf")
+        self.assertEqual([r["unidade"] for r in t["rows"]], ["R9 - TAQUARA", "BARRA III - VARGEM PEQUENA"])
+        r9, barra = t["rows"]
+        self.assertEqual((r9["rkn"], r9["real"], r9["pct_meta"], r9["pp"]), (2, 131, 98.5, 7.2))
+        self.assertEqual((barra["aa"], barra["d7"], barra["meta"], barra["pp"]), (None, 4, None, 0))
+        self.assertEqual((t["total"]["aa"], t["total"]["meta"], t["total"]["pct_meta"]), (1332, 1098, 92.1))
+        self.assertNotIn("rkn", t["total"])
+
+    def test_cursos_do_tecnico(self):
+        cols = [300, 340, 380, 420, 460, 500, 540, 580]
+        w = palavras([
+            (100, [(40, "CURSO"), (300, "INSC"), (340, "ATUAL")]),
+            (110, [(40, "ENFERMAGEM")] + list(zip(cols, ["19", "60%", "7", "59%", "4", "1681%", "0", "0%"]))),
+            (120, [(40, "ANALISES"), (70, "CLINICAS")] + list(zip(cols, ["8", "42%", "1", "31%", "1", "0%", "0", "0%"]))),
+            (130, [(40, "Campus")]),
+            (140, [(40, "ESCOLA")] + list(zip(cols, ["59", "78%", "19", "71%", "12", "631%", "0", "0%"]))),
+        ])
+        self.assertEqual(parse_tecnico_cursos_words(w, "x.pdf"), [
+            {"curso": "ENFERMAGEM", "insc": 19, "fin": 7, "fin_doc": 4, "acad": 0},
+            {"curso": "ANALISES CLINICAS", "insc": 8, "fin": 1, "fin_doc": 1, "acad": 0},
+        ])
