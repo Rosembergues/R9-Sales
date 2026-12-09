@@ -54,7 +54,7 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
   const [goalsMap, setGoalsMap] = useState<Record<string, UserGoalData>>({});
   const [remoteSales, setRemoteSales] = useState<Sale[] | null>(null);
 
-  // Navigation across previous and current weeks (0 = current, -1 = last week, -2 = 2 weeks ago...)
+  // Navegação entre semanas (0 = atual, -1 = semana passada, -2 = duas semanas atrás...)
   const [offset, setOffset] = useState<number>(0);
   const [selectedModalities, setSelectedModalities] = useState<string[]>([]);
   const [selectedOperation, setSelectedOperation] = useState<RankingOperation>('graduacao_total');
@@ -120,7 +120,7 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      // Query weekly goals from public.goals
+      // Metas semanais de public.goals
       const { data: goalsData, error: goalsError } = await supabase
         .from('goals')
         .select('*')
@@ -131,7 +131,7 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
       const localGoals = LocalSyncEngine.getGoals();
       const newGoalsMap: Record<string, UserGoalData> = {};
 
-      // Seed from local sync engine
+      // Começa pelo que está guardado no navegador
       if (localGoals && localGoals.length > 0) {
         localGoals.forEach(g => {
           if (
@@ -290,7 +290,7 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
 
   // Ranking da semana com as metas de cada consultor
   const leaderboard = useMemo<RankLeaderboardEntry[]>(() => {
-    // Include active consultants (or profiles with role seller/admin who have sales)
+    // Inclui consultores ativos (e perfis seller/admin que têm vendas)
     const consultantProfiles = profiles.filter(p => p.status !== 'inactive');
 
     const result: RankLeaderboardEntry[] = consultantProfiles.map(consultant => {
@@ -563,7 +563,7 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
                 {topThree[1].total_sales} <span className="text-sm font-semibold text-slate-500">{topThree[1].total_sales === 1 ? 'Boleto' : 'Boletos'}</span>
               </div>
 
-              {/* Goal progress for selected operation */}
+              {/* Progresso da meta da operação escolhida */}
               <div className="w-full mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-left space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-700">Meta {selectedOperationLabel}:</span>
@@ -622,7 +622,7 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
                 {topThree[0].total_sales} <span className="text-base font-semibold text-amber-700">{topThree[0].total_sales === 1 ? 'Boleto' : 'Boletos'}</span>
               </div>
 
-              {/* Goal progress for selected operation */}
+              {/* Progresso da meta da operação escolhida */}
               <div className="w-full mt-3 p-3 rounded-xl bg-amber-50/60 border border-amber-200/80 text-left space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-800">Meta {selectedOperationLabel}:</span>
@@ -680,7 +680,7 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
                 {topThree[2].total_sales} <span className="text-sm font-semibold text-slate-500">{topThree[2].total_sales === 1 ? 'Boleto' : 'Boletos'}</span>
               </div>
 
-              {/* Goal progress for selected operation */}
+              {/* Progresso da meta da operação escolhida */}
               <div className="w-full mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-left space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-700">Meta {selectedOperationLabel}:</span>

@@ -25,15 +25,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-# Evita o script quebrar se alguma mensagem de erro vier com caractere que o
-# console do Windows (cp1252) nao sabe imprimir.
-for _stream in (sys.stdout, sys.stderr):
-    try:
-        _stream.reconfigure(errors="replace")
-    except Exception:  # noqa: BLE001
-        pass
+from comum import console_seguro, destino_livre, pasta_importacao  # noqa: E402  (carrega o .env)
+
+console_seguro()
 
 from parse_bi_pdf import (  # noqa: E402
+    FUNIL_BU_PRESENCIAL,
     parse_funil_captacao,
     parse_ranking_tabela,
     parse_ranking_unidades,
@@ -41,20 +38,11 @@ from parse_bi_pdf import (  # noqa: E402
 )
 from supabase_writer import (  # noqa: E402
     write_funil_etapas,
-    write_funil_result,
     write_ranking_result,
     write_report_detail,
 )
 
-try:
-    from dotenv import load_dotenv
-
-    load_dotenv(Path(__file__).parent / ".env")
-except ImportError:
-    pass
-
-DEFAULT_PASTA = Path.home() / "Downloads" / "RelatoriosBI"
-PASTA = Path(os.environ.get("RELATORIOS_BI_PASTA") or DEFAULT_PASTA)
+PASTA = pasta_importacao()
 PROCESSADOS = PASTA / "processados"
 ERROS = PASTA / "erros"
 
@@ -78,33 +66,12 @@ def classificar(pdf_path: Path) -> str:
     return "desconhecido"
 
 
-def destino_livre(pasta: Path, nome: str) -> Path:
-    """Caminho em `pasta` que ainda nao existe: nome.pdf, nome_2.pdf, nome_3.pdf..."""
-    destino = pasta / nome
-    n = 2
-    while destino.exists():
-        destino = pasta / f"{Path(nome).stem}_{n}{Path(nome).suffix}"
-        n += 1
-    return destino
-
-
 def arquivar(pdf_path: Path, pasta: Path, hoje: str) -> None:
     try:
         shutil.move(str(pdf_path), str(destino_livre(pasta, f"{hoje}_{pdf_path.name}")))
     except OSError as exc:
         # Nao derruba o lote: o PDF fica na pasta e entra de novo na proxima execucao.
         print(f"  AVISO       nao consegui mover {pdf_path.name} para {pasta.name}: {exc}")
-
-
-#: Relatorios ignorados pelo nome do arquivo (o assunto do e-mail). O PDF nao
-#: diz de qual e: "Funil Sava - BU PRES 27.1" e "Funil Sava - Met. Pres" caem
-#: os dois em graduacao_presencial, o banco guarda um por dia, e a fonte certa
-#: e o "Met. Pres". Comparacao sem maiusculas, pelo comeco do nome.
-IGNORAR_POR_NOME = ("funil sava - bu pres",)
-
-
-def ignorado_por_nome(pdf_path: Path) -> bool:
-    return pdf_path.stem.casefold().startswith(IGNORAR_POR_NOME)
 
 
 def _gravar_detalhe(pdf_path: Path, avisos: list[str] | None, report: str, scope: str, periodo: str,
@@ -124,27 +91,21 @@ def _gravar_detalhe(pdf_path: Path, avisos: list[str] | None, report: str, scope
 
 def processar_um(pdf_path: Path, hoje: str, avisos: list[str] | None = None) -> bool:
     """Processa um PDF. True se gravou dados no banco; False se foi ignorado.
-    Problemas que nao invalidam o PDF (ex.: etapas do funil) vao em `avisos`."""
-    if ignorado_por_nome(pdf_path):
-        print(f"  IGNORADO    {pdf_path.name}: a meta presencial vem do 'Funil Sava - Met. Pres'.")
-        return False
-
+    Problemas que nao invalidam o PDF (ex.: tabela do Relatorio Semanal) vao em `avisos`."""
     tipo = classificar(pdf_path)
 
     if tipo == "funil_captacao":
         resultado = parse_funil_captacao(pdf_path)
-        write_funil_result(resultado, hoje)
+        if resultado.goal_group == FUNIL_BU_PRESENCIAL:
+            # Reconhecido pelo filtro dentro do PDF, nao pelo assunto do e-mail.
+            print(f"  IGNORADO    {pdf_path.name}: funil da BU Presencial inteira; o site soma Pres + Semi + Ao Vivo.")
+            return False
+        # Uma gravacao so (official_funnel_snapshots) para a Home e o Desempenho.
+        # Se falhar, o erro sobe e o PDF vai para "erros".
+        n = write_funil_etapas(resultado, hoje)
         print(f"  OK (funil)   {pdf_path.name}: {resultado.goal_group} periodo={resultado.academic_period} "
-              f"aa={resultado.aa_to_date} meta={resultado.target_to_date} atual={resultado.actual_to_date}")
-        # Etapas da pagina de Desempenho: se falhar, a meta (M.FIN) ja foi
-        # gravada -- o PDF vai para "processados" e o aviso aparece no popup.
-        try:
-            n = write_funil_etapas(resultado, hoje)
-            print(f"               etapas do funil gravadas: {n} ({', '.join(resultado.etapas)})")
-        except Exception as exc:  # noqa: BLE001
-            print(f"  AVISO       {pdf_path.name}: etapas do funil nao gravadas: {exc}")
-            if avisos is not None:
-                avisos.append(f"{pdf_path.name}: etapas do funil (Desempenho) nao gravadas ({exc}).")
+              f"M.FIN aa={resultado.aa_to_date} meta={resultado.target_to_date} atual={resultado.actual_to_date}; "
+              f"{n} etapa(s) ({', '.join(resultado.etapas)})")
         if resultado.goal_group == "tecnico_presencial":
             _gravar_detalhe(pdf_path, avisos, "tecnico_cursos", "tecnico_presencial", resultado.academic_period,
                             hoje, lambda: {"cursos": parse_tecnico_cursos(pdf_path)})

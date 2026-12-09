@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FUNNEL_UNITS, FunnelSnapshot, buildUnitView, remainingDaysUntil } from './funnel';
+import { numbersDate } from './dates';
 
 const snap = (group: string, stage: FunnelSnapshot['stage'], date: string, atual: number, extra: Partial<FunnelSnapshot> = {}): FunnelSnapshot => ({
   academic_period: '2027.1', goal_group: group, stage, reference_date: date,
@@ -88,4 +89,20 @@ test('Meta Dia de Mat Fin vem do Excel (como a home); Inscritos da subida da met
   const insc = v.rows.find(r => r.stage === 'insc')!;
   assert.equal(insc.metaDia, 9.5); // (2819 − 2800) em 2 dias
   assert.equal(insc.metaDiaSource, 'powerbi');
+});
+
+test('Meta Dia da BU Digital soma EAD e Flex do Excel (o PDF já traz a BU inteira)', () => {
+  const dig = FUNNEL_UNITS.find(u => u.key === 'bu_digital')!;
+  const snaps = [snap('graduacao_ead', 'mfin', '2026-12-09', 120, { meta: 130 })];
+  const excel = [
+    { period: '2027.1', group: 'graduacao_ead', date: '2026-12-09', target: 3 },
+    { period: '2027.1', group: 'graduacao_dlex', date: '2026-12-09', target: 1.5 },
+  ];
+  const mfin = buildUnitView(snaps, dig, '2026-12-09', {}, excel).rows.find(r => r.stage === 'mfin')!;
+  assert.equal(mfin.metaDia, 4.5);
+});
+
+test('numbersDate: a importação de D traz os números até D-1', () => {
+  assert.equal(numbersDate('2026-12-09'), '2026-12-08');
+  assert.equal(numbersDate('2027-01-01'), '2026-12-31');
 });

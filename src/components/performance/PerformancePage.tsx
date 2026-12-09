@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, CalendarClock, Database, Pencil, Save, ShoppingCart, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useOfficialGoals } from '../../hooks/useOfficialGoals';
+import { useExcelGoals } from '../../hooks/useExcelGoals';
+import { invalidatePeriodDeadlines } from '../../hooks/usePeriodDeadlines';
 import { supabase } from '../../lib/supabase';
 import { errorText } from '../../lib/errors';
-import { isoToBr, todayLocalIso } from '../../lib/dates';
+import { pct } from '../../lib/goalProgress';
+import { allRows } from '../../lib/supabasePages';
+import { isoToBr, numbersDate, todayLocalIso } from '../../lib/dates';
 import { FUNNEL_UNITS, FunnelSnapshot, StageRow, UnitView, buildUnitView, remainingDaysUntil } from '../../lib/funnel';
 import { STATUS_STYLE, VsAA, statusOf } from '../dashboard/OfficialGoalsPanel';
 
 const fmt = (v: number | null, digits = 0) => (v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: digits }));
 const fmtDia = (v: number | null) => (v === null ? '—' : `${fmt(v, v > 0 && v < 10 ? 1 : 0)}/dia`);
 const fmtPct = (v: number | null) => (v === null ? '—' : `${fmt(v)}%`);
-const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : null);
+const numOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 interface Props {
@@ -22,7 +25,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
   const { currentUser } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
   // Mesma fonte da "Meta do dia" da home (metas diárias importadas do Excel).
-  const official = useOfficialGoals();
+  const official = useExcelGoals();
 
   const [snaps, setSnaps] = useState<FunnelSnapshot[]>([]);
   const [deadlines, setDeadlines] = useState<Record<string, string>>({});
@@ -35,30 +38,37 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
     let alive = true;
     (async () => {
       setLoading(true);
-      const [s, d] = await Promise.all([
-        supabase
-          .from('official_funnel_snapshots')
-          .select('academic_period, goal_group, stage, reference_date, aa, meta, atual, aa_final, meta_final')
-          .order('reference_date', { ascending: true })
-          .limit(10000),
-        supabase.from('academic_period_deadlines').select('academic_period, closing_date'),
-      ]);
-      if (!alive) return;
-      if (s.error || d.error) {
-        setError(errorText(s.error ?? d.error, 'Erro ao carregar o funil.'));
-      } else {
+      try {
+        // Em páginas: a tabela cresce todo dia e o Supabase entrega no máximo 1000 linhas por consulta.
+        const [rows, d] = await Promise.all([
+          allRows<FunnelSnapshot>((from, to) =>
+            supabase
+              .from('official_funnel_snapshots')
+              .select('academic_period, goal_group, stage, reference_date, aa, meta, atual, aa_final, meta_final')
+              .order('reference_date', { ascending: true })
+              .order('academic_period', { ascending: true })
+              .order('goal_group', { ascending: true })
+              .order('stage', { ascending: true })
+              .range(from, to)
+          ),
+          supabase.from('academic_period_deadlines').select('academic_period, closing_date'),
+        ]);
+        if (d.error) throw d.error;
+        if (!alive) return;
         setError(null);
-        setSnaps((s.data ?? []).map(r => ({
+        setSnaps(rows.map(r => ({
           ...r,
-          aa: r.aa === null ? null : Number(r.aa),
-          meta: r.meta === null ? null : Number(r.meta),
-          atual: r.atual === null ? null : Number(r.atual),
-          aa_final: r.aa_final === null ? null : Number(r.aa_final),
-          meta_final: r.meta_final === null ? null : Number(r.meta_final),
-        })) as FunnelSnapshot[]);
+          aa: numOrNull(r.aa),
+          meta: numOrNull(r.meta),
+          atual: numOrNull(r.atual),
+          aa_final: numOrNull(r.aa_final),
+          meta_final: numOrNull(r.meta_final),
+        })));
         setDeadlines(Object.fromEntries((d.data ?? []).map(r => [r.academic_period as string, r.closing_date as string])));
+      } catch (err) {
+        if (alive) setError(errorText(err, 'Erro ao carregar o funil.'));
       }
-      setLoading(false);
+      if (alive) setLoading(false);
     })();
     return () => { alive = false; };
   }, [reloadKey]);
@@ -86,7 +96,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
         <div className="flex flex-wrap items-center gap-2">
           {lastDate && (
             <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-500">
-              <Database className="w-3.5 h-3.5" /> Data base
+              <Database className="w-3.5 h-3.5" /> Importação de
               <input
                 type="date"
                 name="performance_base_date"
@@ -124,7 +134,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
             deadlines={deadlines}
             isAdmin={isAdmin}
             refDate={upTo}
-            onSaved={() => setReloadKey(k => k + 1)}
+            onSaved={() => { invalidatePeriodDeadlines(); setReloadKey(k => k + 1); }}
           />
           {missingDeadline.length > 0 && (
             <p className="text-[11px] text-amber-700">
@@ -134,7 +144,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
           )}
           {views.filter(v => v.rows.length).map(v => <UnitCard key={v.unit.key} view={v} />)}
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            <b>AA / Meta / Atual</b>: acumulado do ciclo até a data do relatório. <b>Últ. 7 dias</b>: quanto entrou desde o relatório de 7 dias atrás.
+            <b>AA / Meta / Atual</b>: acumulado do ciclo até a véspera da importação (o Power BI fecha o dia anterior). <b>Últ. 7 dias</b>: quanto entrou desde a importação de 7 dias atrás.
             {' '}<b>Meta Dia</b>: meta planejada para o dia — Mat Fin igual à da home (metas importadas); Inscritos e Mat Acad pela subida da meta do Power BI.
             {' '}<b>Pacing</b>: quanto precisamos fazer por dia até a data limite (o que falta ÷ dias restantes) — verde quando o ritmo dos últimos 7 dias acompanha, vermelho quando está abaixo.
             {' '}BU Presencial = Presencial + Semipresencial + Ao Vivo.
@@ -152,7 +162,7 @@ const UnitCard: React.FC<{ view: UnitView }> = ({ view }) => {
       <header className={`px-5 py-3 flex flex-wrap items-baseline justify-between gap-2 border-b ${unit.isBu ? 'bg-blue-50/60 border-blue-100' : 'border-slate-100'}`}>
         <h2 className={`font-extrabold ${unit.isBu ? 'text-base text-blue-900' : 'text-sm text-slate-900'}`}>{unit.label}</h2>
         <span className="text-[11px] text-slate-500">
-          {period} · relatório de {date ? isoToBr(date) : '—'}
+          {period} · {date ? <span title={`Importado em ${isoToBr(date)}`}>dados até {isoToBr(numbersDate(date))}</span> : 'sem dados'}
           {remainingDays !== null && <> · <b className="text-slate-700">{remainingDays} dia{remainingDays === 1 ? '' : 's'}</b> até a data limite</>}
         </span>
       </header>

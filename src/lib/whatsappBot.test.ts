@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCoursePriceSheet } from './coursePrices';
-import { type BotTable, type Outgoing, handleIncoming, parseExtraInput, replyTo, tableDateNotice } from './whatsappBot';
+import { type BotTable, type Incoming, type Outgoing, parseExtraInput, replyTo, tableDateNotice } from './whatsappBot';
+
+/** Resposta sem nada guardado da conversa. */
+const handleIncoming = (input: Incoming, table: BotTable | null): Outgoing[] => replyTo(input, table, null).messages;
 
 const HEADER = ['NOME DO CAMPUS', 'COD CURSO', 'NOME DO CURSO', 'TURNO', 'GRAU ACADEMICO', 'MODALIDADE', 'MENSALIDADE INTEGRAL',
   'OFERTA VEST', 'OFERTA MSV', 'OFERTA TE', 'OFERTA REAB', 'DURACAO', 'NOME DA BOLSA NEGOCIACAO', 'BOLSA NEGOCIACAO'];

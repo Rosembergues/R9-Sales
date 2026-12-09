@@ -70,7 +70,7 @@ export function useGoalManagement(props: GoalManagementPageProps) {
     const pos = toInt(goal.target_pos ?? 0);
     const tec = toInt(goal.target_tecnico ?? 0);
 
-    // If BU fields were not set yet, estimate from legacy grad
+    // Meta antiga sem os campos de BU: estima a partir da meta de graduação (60% presencial / 40% digital)
     const resolvedBuPres = buPresencial || (gradLegacy ? Math.ceil(gradLegacy * 0.6) : 0);
     const resolvedBuDig = buDigital || (gradLegacy ? Math.floor(gradLegacy * 0.4) : 0);
     const total = resolvedBuPres + resolvedBuDig + pos + tec || toInt(goal.target_total ?? 0);
@@ -352,7 +352,7 @@ export function useGoalManagement(props: GoalManagementPageProps) {
     });
   };
 
-  // Check unsaved changes
+  // Há alterações não salvas?
   const hasUnsavedChanges = useMemo(() => {
     if (JSON.stringify(teamConfig) !== JSON.stringify(savedTeamConfig)) return true;
     for (const c of activeConsultants) {
@@ -557,7 +557,7 @@ export function useGoalManagement(props: GoalManagementPageProps) {
         };
       });
 
-      // Try upserting with target_bu_presencial and target_bu_digital
+      // Grava com target_bu_presencial e target_bu_digital
       const { error: fullError } = await supabase
         .from('goals')
         .upsert(payload, { onConflict: 'user_id,type,reference_start,academic_period' });
@@ -570,7 +570,7 @@ export function useGoalManagement(props: GoalManagementPageProps) {
             .upsert(payload.map(({ ajuste_manual, ...rest }) => rest), { onConflict: 'user_id,type,reference_start,academic_period' });
           if (noFlagError) throw noFlagError;
         } else
-        // Graceful fallback if supabase columns haven't been added yet:
+        // Banco antigo sem as colunas de BU: grava só as colunas padrão
         if (fullError.message?.includes('target_bu_presencial')) {
           console.warn('Colunas de BU não encontradas no Supabase; usando colunas padrão.');
           const legacyPayload = payload.map(item => ({

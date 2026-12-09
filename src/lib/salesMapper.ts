@@ -58,7 +58,7 @@ function formatIsoToBr(isoStr?: string | null): string {
       return `${day}/${month}/${year}`;
     }
   } catch {
-    // fallback
+    // data inválida: devolve o texto como veio
   }
   return String(isoStr);
 }

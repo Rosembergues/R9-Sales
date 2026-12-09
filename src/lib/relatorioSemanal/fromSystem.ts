@@ -10,7 +10,7 @@
  * quando as duas importações existem. Dia sem as duas fica em branco.
  */
 import { addDaysIso } from '../dates';
-import { daysBetween } from '../funnel';
+import { daysBetween } from '../dates';
 import { BU_ORDER, titleCase } from './labels';
 import { arquivosDaBu, corteDoExcel, curvaDoExcel, type CurvaExcel } from './curvaMetas';
 import type {

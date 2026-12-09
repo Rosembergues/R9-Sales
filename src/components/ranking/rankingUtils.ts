@@ -69,7 +69,7 @@ export function getRankingOperationTarget(
   switch (operation) {
     case 'todos_produtos': {
       // target_total é a soma de BU Presencial, BU Digital, Pós e Técnico.
-      // Prefer this authoritative consolidated goal, falling back to category goals for legacy rows.
+      // Usa a meta consolidada; metas antigas sem ela caem na soma das categorias.
       const consolidatedTarget = Number(goal.target_total) || 0;
       if (consolidatedTarget > 0) return consolidatedTarget;
       const graduationTarget = Number(goal.target_graduacao) || buPresencial + buDigital;

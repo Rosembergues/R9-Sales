@@ -109,6 +109,11 @@ def _graduacao_pelo_nome(nome_arquivo: str) -> set[str]:
     return achados
 
 
+#: goal_group do funil da BU Presencial inteira (Presencial + Semi + Ao Vivo).
+#: A importacao ignora: o site faz essa soma a partir das tres metodologias.
+FUNIL_BU_PRESENCIAL = "bu_presencial"
+
+
 def _detect_graduacao_modalidade(raw_value: str, nome_arquivo: str) -> str:
     v = raw_value.lower()
     # O PDF trunca "SEMIPRESENCIAL" de forma consistente (fonte incompleta no
@@ -126,11 +131,14 @@ def _detect_graduacao_modalidade(raw_value: str, nome_arquivo: str) -> str:
         # apareceu um graduacao_dlex real), entao e esse o grupo certo aqui.
         return "graduacao_ead"
     if v.strip() == "presencial":
-        return "graduacao_presencial"
+        # So a BU inteira vem com o filtro PRESENCIAL (como a BU Digital vem
+        # com DIGITAL). Os funis por metodologia (Pres, Semi, Ao Vivo) vem com
+        # "Multiple selections" e sao reconhecidos pelo nome logo abaixo.
+        return FUNIL_BU_PRESENCIAL
 
-    # O filtro do PDF as vezes vem quebrado ("Multiple selections", quando a
-    # assinatura do Power BI esta com mais de uma modalidade marcada). Nesse
-    # caso cai pro nome do arquivo -- mas so se ele apontar UMA modalidade:
+    # "Multiple selections": a assinatura do Power BI tem mais de uma
+    # modalidade marcada (e o caso dos funis por metodologia). Entao vale o
+    # nome do arquivo -- mas so se ele apontar UMA modalidade:
     # um nome com o assunto inteiro do e-mail ("Pres/Semi/Ao Vivo/BU Digital")
     # nao pode virar "ao vivo" por acaso.
     return _unico(_graduacao_pelo_nome(nome_arquivo), nome_arquivo, f"a modalidade (filtro '{raw_value}')")

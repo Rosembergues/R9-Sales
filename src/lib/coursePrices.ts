@@ -1,4 +1,5 @@
 import { stripAccents } from './text';
+import { cellNumber } from './cells';
 
 /**
  * Consulta de Preços de Cursos — regras sem tela (reaproveitáveis pelo futuro bot de WhatsApp).
@@ -96,17 +97,6 @@ const clean = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' 
 const isBlank = (value: unknown) => {
   const s = clean(value);
   return s === '' || s === '-' || s === '—' || s.toLowerCase() === 'x';
-};
-
-/** "1622.91", "1.622,91", "R$ 1622,91", 1622.91 → 1622.91 */
-export const toNumber = (value: unknown): number | null => {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (isBlank(value)) return null;
-  let s = String(value).replace(/R\$|\s/gi, '');
-  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
-  else if (s.includes(',')) s = s.replace(',', '.');
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -233,7 +223,7 @@ export function parseCoursePriceSheet(rows: Row[], fileName: string, sheetName: 
     if (!courseName) continue;
     sourceRows += 1;
 
-    const fullPrice = toNumber(get(row, 'MENSALIDADE INTEGRAL'));
+    const fullPrice = cellNumber(get(row, 'MENSALIDADE INTEGRAL'));
     if (fullPrice === null || fullPrice <= 0) {
       noPrice += 1;
       continue;
@@ -245,7 +235,7 @@ export function parseCoursePriceSheet(rows: Row[], fileName: string, sheetName: 
       modality: clean(get(row, 'MODALIDADE')) || '—',
       campus: clean(get(row, 'NOME DO CAMPUS')) || '—',
       degree: clean(get(row, 'GRAU ACADEMICO')) || null,
-      durationSemesters: toNumber(get(row, 'DURACAO')),
+      durationSemesters: cellNumber(get(row, 'DURACAO')),
       area: clean(get(row, 'AREA_CONHECIMENTO')) || null,
       fullPrice: round2(fullPrice),
       negotiation: parseNegotiation(get(row, 'BOLSA NEGOCIACAO'), get(row, 'NOME DA BOLSA NEGOCIACAO')),
@@ -780,25 +770,4 @@ export const whatsappLink = (phone: string, text: string): string => {
   const normalized = normalizeBrPhone(phone);
   const encoded = encodeURIComponent(text);
   return normalized ? `https://wa.me/55${normalized}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
-};
-
-/**
- * Atalho para o bot (fase futura): texto livre "curso, turno, modalidade, unidade[, ingresso]"
- * → a oferta mais parecida. Cada parte é comparada sem acento; curso aceita parte do nome.
- */
-export const findOfferByText = (offers: CourseOffer[], text: string): CourseOffer | null => {
-  const parts = text.split(/[,;\n]/).map(normalize).filter(Boolean);
-  if (!parts.length) return null;
-  const [coursePart, ...rest] = parts;
-  const courses = uniqueSorted(offers.map(o => o.courseName));
-  const exact = courses.find(c => normalize(c) === coursePart);
-  const course = exact ?? searchCourses(courses, coursePart)[0];
-  if (!course) return null;
-  let candidates = matchingOffers(offers, { course });
-  for (const part of rest) {
-    const narrowed = candidates.filter(o =>
-      [o.shift, o.modality, o.campus, ingressLabel(o.ingress), o.ingress].some(v => normalize(v).includes(part)));
-    if (narrowed.length) candidates = narrowed;
-  }
-  return candidates.find(o => o.ingress === 'VEST') ?? candidates[0] ?? null;
 };

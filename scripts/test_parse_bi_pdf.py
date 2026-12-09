@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from parse_bi_pdf import (  # noqa: E402
     FILTER_ICON,
+    FUNIL_BU_PRESENCIAL,
     _to_number,
     parse_funil_captacao_text,
     parse_ranking_tabela_words,
@@ -49,16 +50,23 @@ class ToNumber(unittest.TestCase):
 
 class Funil(unittest.TestCase):
     def test_modalidade_pelo_filtro(self):
-        r = parse_funil_captacao_text(funil("PRESENCIAL"), "x.pdf")
-        self.assertEqual((r.academic_period, r.goal_group), ("2027.1", "graduacao_presencial"))
+        r = parse_funil_captacao_text(funil("AO VIVO"), "x.pdf")
+        self.assertEqual((r.academic_period, r.goal_group), ("2027.1", "graduacao_aovivo"))
         self.assertEqual((r.aa_to_date, r.target_to_date, r.actual_to_date), (1234, 1500, 1100))
         self.assertEqual(parse_funil_captacao_text(funil("Presencial (BU) + Se\ufffd"), "x.pdf").goal_group,
                          "graduacao_semipresencial")
         self.assertEqual(parse_funil_captacao_text(funil("AO VIVO"), "x.pdf").goal_group, "graduacao_aovivo")
         self.assertEqual(parse_funil_captacao_text(funil("BU DIGITAL"), "x.pdf").goal_group, "graduacao_ead")
 
+    def test_bu_presencial_inteira_pelo_conteudo(self):
+        # Filtro PRESENCIAL = BU Presencial inteira, qualquer que seja o nome
+        # (o "Met. Pres" real vem com "Multiple selections").
+        for nome in ("Funil Sava - BU PRES 27.1.pdf", "Funil Sava - Met. Pres.pdf", "x.pdf"):
+            with self.subTest(nome=nome):
+                self.assertEqual(parse_funil_captacao_text(funil("PRESENCIAL"), nome).goal_group, FUNIL_BU_PRESENCIAL)
+
     def test_blank_vira_zero(self):
-        r = parse_funil_captacao_text(funil("PRESENCIAL", "M.FIN 10 (Blank) 5"), "x.pdf")
+        r = parse_funil_captacao_text(funil("AO VIVO", "M.FIN 10 (Blank) 5"), "x.pdf")
         self.assertEqual(r.target_to_date, 0)
 
     def test_filtro_ambiguo_usa_nome_do_arquivo(self):

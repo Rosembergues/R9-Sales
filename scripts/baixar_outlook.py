@@ -25,19 +25,12 @@ import re
 import sys
 from pathlib import Path
 
-try:
-    from dotenv import load_dotenv
+sys.path.insert(0, str(Path(__file__).parent))
 
-    load_dotenv(Path(__file__).parent / ".env")
-except ImportError:
-    pass
+from comum import console_seguro, destino_livre, pasta_importacao  # noqa: E402  (carrega o .env)
 
 PASTA_EMAIL_PADRAO = "Relatórios BI"
 DIAS_NO_HISTORICO = 30
-
-
-def _pasta_importacao() -> Path:
-    return Path(os.environ.get("RELATORIOS_BI_PASTA") or Path.home() / "Downloads" / "RelatoriosBI")
 
 
 def _nome_arquivo(assunto: str) -> str:
@@ -75,15 +68,6 @@ def _gravar_historico(arquivo: Path, historico: dict[str, str]) -> None:
     corte = (datetime.date.today() - datetime.timedelta(days=DIAS_NO_HISTORICO)).isoformat()
     recente = {k: v for k, v in historico.items() if v >= corte}
     arquivo.write_text(json.dumps(recente, indent=1), encoding="utf-8")
-
-
-def _destino_livre(pasta: Path, nome: str) -> Path:
-    destino = pasta / nome
-    n = 2
-    while destino.exists():
-        destino = pasta / f"{Path(nome).stem}_{n}.pdf"
-        n += 1
-    return destino
 
 
 def _emails_de_hoje(pasta_email, hoje: datetime.date) -> list:
@@ -150,7 +134,7 @@ def _baixar_uma_vez(pasta: Path | None, listar: bool, hoje: datetime.date) -> tu
     import pythoncom
     import win32com.client
 
-    pasta = pasta or _pasta_importacao()
+    pasta = pasta or pasta_importacao()
     pasta.mkdir(parents=True, exist_ok=True)
     arquivo_hist = pasta / ".outlook_salvos.json"
     historico = _ler_historico(arquivo_hist)
@@ -185,7 +169,7 @@ def _baixar_uma_vez(pasta: Path | None, listar: bool, hoje: datetime.date) -> tu
                 if listar:
                     print(f"  SALVARIA    {nome}  (anexo: {anexo.FileName})")
                     continue
-                destino = _destino_livre(pasta, nome)
+                destino = destino_livre(pasta, nome)
                 # Grava com outra extensao e so depois renomeia, pra importacao
                 # nunca pegar um PDF pela metade.
                 temporario = destino.with_suffix(".pdf.baixando")
@@ -204,11 +188,7 @@ def _baixar_uma_vez(pasta: Path | None, listar: bool, hoje: datetime.date) -> tu
 
 
 def main() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(errors="replace")
-        except Exception:  # noqa: BLE001
-            pass
+    console_seguro()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pasta", type=Path, help="onde salvar (padrao: RELATORIOS_BI_PASTA)")
     parser.add_argument("--listar", action="store_true", help="so mostra, nao salva")

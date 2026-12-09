@@ -1,10 +1,11 @@
 -- =====================================================================
--- R9 Hub · Página de Desempenho (funil oficial do Power BI)
+-- R9 Hub · Funil oficial do Power BI (Home, Desempenho, Bom Dia, Relatório)
 --
--- O "Funil de Captação" de cada modalidade traz, além do M.FIN que já
--- gravamos em official_goal_snapshots, as linhas INSC e M. ACAD. Esta
--- tabela guarda as três etapas por dia (acumulado até a data + metas de
--- fechamento), e a página de Desempenho calcula D-7, Meta Dia e Pacing.
+-- O "Funil de Captação" de cada modalidade traz as linhas INSC, M.FIN e
+-- M. ACAD. Esta tabela guarda as etapas por dia (acumulado até a data +
+-- metas de fechamento). É a única gravação do funil: os quadros oficiais
+-- da Home leem o M.FIN daqui, e a página de Desempenho calcula D-7, Meta
+-- Dia e Pacing.
 --
 -- Também cria academic_period_deadlines: a data limite de cada período
 -- (não vem no PDF), cadastrada pelo admin na própria página.

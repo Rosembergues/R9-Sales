@@ -105,7 +105,7 @@ export const PriceHistoryPanel: React.FC<PriceHistoryPanelProps> = ({ activeImpo
               <History className="w-3.5 h-3.5" /> Envios
             </div>
             <div className="max-h-[520px] overflow-y-auto divide-y divide-slate-100">
-              {(allImports.length ? allImports : activeImports).map((imp, idx) => (
+              {(allImports.length ? allImports : activeImports).map((imp) => (
                 <button
                   key={imp.id}
                   onClick={() => setSelectedId(imp.id)}

@@ -19,14 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-for _stream in (sys.stdout, sys.stderr):
-    try:
-        _stream.reconfigure(errors="replace")
-    except Exception:  # noqa: BLE001
-        pass
-
-from run_daily_import import PROCESSADOS, classificar, ignorado_por_nome  # noqa: E402  (carrega o .env)
-from parse_bi_pdf import parse_funil_captacao  # noqa: E402
+from run_daily_import import PROCESSADOS, classificar  # noqa: E402  (carrega o .env)
+from parse_bi_pdf import FUNIL_BU_PRESENCIAL, parse_funil_captacao  # noqa: E402
 from supabase_writer import write_funil_etapas  # noqa: E402
 
 
@@ -40,11 +34,13 @@ def main() -> None:
         m = re.match(r"(\d{4}-\d{2}-\d{2})_(.+)", pdf.name)
         if not m:
             continue
-        dia, nome_original = m.groups()
-        if ignorado_por_nome(Path(nome_original)) or classificar(pdf) != "funil_captacao":
+        dia = m.group(1)
+        if classificar(pdf) != "funil_captacao":
             continue
         try:
             r = parse_funil_captacao(pdf)
+            if r.goal_group == FUNIL_BU_PRESENCIAL:
+                continue
             resumo = " ".join(f"{k}={v.atual:g}" for k, v in r.etapas.items())
             if not args.simular:
                 write_funil_etapas(r, dia)

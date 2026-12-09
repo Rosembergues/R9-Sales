@@ -1,5 +1,5 @@
-import { excelSerialToIso } from './dates';
 import { toLocalIso } from './dates';
+import { cellDate, cellNumber } from './cells';
 import { stripAccents } from './text';
 
 /**
@@ -54,60 +54,22 @@ export const DEFAULT_OFFENSE_THRESHOLD_PCT = 8;
 
 const normalizeHeader = (value: unknown) => stripAccents(value).replace(/\s+/g, ' ').trim().toUpperCase();
 
-const isBlankMarker = (value: unknown) => {
-  if (value === null || value === undefined) return true;
-  const s = String(value).trim().toLowerCase();
-  return s === '' || s === 'x' || s === '-' || s === '—' || s === 'n/a' || s === 'na';
-};
-
-/** Lê número de célula: aceita 1622.91, "1.622,91", "R$ 1622,91". */
-export const toNumber = (value: unknown): number | null => {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (isBlankMarker(value)) return null;
-  let s = String(value).replace(/R\$|\s/gi, '').replace('%', '');
-  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
-  else if (s.includes(',')) s = s.replace(',', '.');
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
-};
-
 /** Percentual em fração: 0.62, "62%", 62 → 0.62. */
 const toFraction = (value: unknown): number | null => {
-  const n = toNumber(value);
+  const n = cellNumber(value);
   if (n === null) return null;
   return n > 1 ? n / 100 : n;
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const toIso = toLocalIso;
-
-/** Data da célula de atualização: serial do Excel, Date ou "dd/mm/aaaa". */
-const toIsoDate = (value: unknown): string | null => {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return toIso(value);
-  if (typeof value === 'number' && value > 20000 && value < 80000) {
-    const fromSerial = excelSerialToIso(value);
-    if (fromSerial) return fromSerial;
-  }
-  if (typeof value === 'string') {
-    const br = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-    if (br) {
-      const y = br[3].length === 2 ? 2000 + Number(br[3]) : Number(br[3]);
-      return `${y}-${pad(Number(br[2]))}-${pad(Number(br[1]))}`;
-    }
-    const iso = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  }
-  return null;
-};
 
 /** Segunda-feira da semana da data (yyyy-mm-dd). */
 export const weekStartOf = (isoDate: string): string => {
   const d = new Date(`${isoDate}T12:00:00`);
   const day = d.getDay(); // 0 = domingo
   d.setDate(d.getDate() - ((day + 6) % 7));
-  return toIso(d);
+  return toLocalIso(d);
 };
 
 /**
@@ -133,9 +95,9 @@ export const parseScholarship = (label: unknown): { first: number | null; ct: nu
 
 /** Completa desconto de / % / para a partir de dois deles (as fórmulas vêm sem valor). */
 export const resolveOffer = (name: string, fromRaw: unknown, pctRaw: unknown, toRaw: unknown): CompetitorOffer => {
-  let from = toNumber(fromRaw);
+  let from = cellNumber(fromRaw);
   let pct = toFraction(pctRaw);
-  let to = toNumber(toRaw);
+  let to = cellNumber(toRaw);
 
   if (to === null && from !== null && pct !== null) to = from * (1 - pct);
   if (from === null && to !== null && pct !== null && pct < 1) from = to / (1 - pct);
@@ -256,13 +218,13 @@ export async function parsePriceFile(file: File): Promise<ParsedPriceFile> {
     if (campus) campuses.add(campus);
     const shift = cols.shift >= 0 ? cellText(row[cols.shift]) : null;
     const code = cols.code >= 0 ? cellText(row[cols.code]) : null;
-    const listPrice = toNumber(row[cols.listPrice]);
+    const listPrice = cellNumber(row[cols.listPrice]);
     const label = cols.scholarship >= 0 ? cellText(row[cols.scholarship]) : null;
     const { first, ct } = parseScholarship(label);
 
     const priceFirst = listPrice !== null && first !== null ? round2(listPrice * (1 - first)) : null;
     let priceCt = listPrice !== null && ct !== null ? round2(listPrice * (1 - ct)) : null;
-    if (priceCt === null && priceFirst === null && cols.pricePor >= 0) priceCt = toNumber(row[cols.pricePor]);
+    if (priceCt === null && priceFirst === null && cols.pricePor >= 0) priceCt = cellNumber(row[cols.pricePor]);
     const ourPrice = priceFirst ?? priceCt;
 
     if (listPrice === null) result.warnings.push(`Linha ${excelLine} (${courseName} ${shift ?? ''}): sem "PREÇO DE".`);
@@ -279,7 +241,7 @@ export async function parsePriceFile(file: File): Promise<ParsedPriceFile> {
     });
 
     if (cols.date >= 0) {
-      const d = toIsoDate(row[cols.date]);
+      const d = cellDate(row[cols.date]);
       if (d) dates.add(d);
     }
 

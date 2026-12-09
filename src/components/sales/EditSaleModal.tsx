@@ -27,7 +27,7 @@ import {
   ParcelaLeveOption
 } from '../../types';
 import { getSaleFdiDisplay } from '../../lib/salesMapper';
-import { useOfficialGoals } from '../../hooks/useOfficialGoals';
+import { useExcelGoals } from '../../hooks/useExcelGoals';
 import { buildCycleWindows, getSaleBusinessUnit, saleGoalGroup, suggestSaleCycle } from '../../lib/saleCycle';
 import { validateSaleDate } from '../../lib/saleValidation';
 import {
@@ -56,7 +56,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
   const { profiles, currentUser } = useAuth();
   const { updateSale, deleteSale } = useSales();
 
-  // Form states
+  // Campos do formulário
   const [sellerId, setSellerId] = useState('');
   const [opportunityNumber, setOpportunityNumber] = useState('');
   const [candidateName, setCandidateName] = useState('');
@@ -104,7 +104,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
       setOpportunityNumber(sale.custom_data?.opportunity_number || '');
       setCandidateName(sale.custom_data?.candidate_name || sale.client_name || '');
       
-      // Date formatting: either dd/MM/yyyy or yyyy-mm-dd
+      // Data em dd/mm/aaaa ou aaaa-mm-dd
       let dateVal = sale.custom_data?.sale_date;
       if (!dateVal) {
         const d = new Date(sale.created_at);
@@ -136,7 +136,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
   }, [sale, profiles]);
 
   // Ciclo acadêmico recalculado pela modalidade e data (nunca há dois ciclos da mesma modalidade no mesmo dia).
-  const official = useOfficialGoals();
+  const official = useExcelGoals();
   const cycleWindows = useMemo(() => buildCycleWindows(official.points), [official.points]);
   const saleDateIso = useMemo(() => {
     const m = saleDate.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -355,7 +355,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
           </button>
         </div>
 
-        {/* Feedback notifications */}
+        {/* Avisos */}
         {successToast && (
           <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -380,7 +380,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
           </div>
         )}
 
-        {/* Form */}
+        {/* Formulário */}
         <form onSubmit={handleSave} className="space-y-4 text-xs">
           
           {/* Consultor e data */}

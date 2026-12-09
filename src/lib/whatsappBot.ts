@@ -422,8 +422,3 @@ export function tableDateNotice(table: BotTable | null): Outgoing | null {
   const when = table?.uploaded_at ? formatUpdatedAt(table.uploaded_at, 'America/Sao_Paulo') : '';
   return when ? { kind: 'text', body: `📅 Tabela de preços atualizada em *${when}*.` } : null;
 }
-
-/** Resposta sem nada guardado da conversa (atalho para testes). */
-export function handleIncoming(input: Incoming, table: BotTable | null): Outgoing[] {
-  return replyTo(input, table, null).messages;
-}

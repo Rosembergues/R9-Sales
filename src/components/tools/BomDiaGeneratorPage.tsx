@@ -3,7 +3,7 @@ import { Download, AlertCircle, Loader2, FileText, Sparkles, Database } from 'lu
 import { bomDiaDoSistema, type BusinessUnit } from '../../lib/bomDia';
 import type { Snapshot } from '../../lib/relatorioSemanal/fromSystem';
 import { BomDiaFullCard, BOM_DIA_CARD_WIDTH } from './BomDiaFullCard';
-import { addDaysIso, todayLocalIso } from '../../lib/dates';
+import { addDaysIso, numbersDate, todayLocalIso } from '../../lib/dates';
 import { downloadUrl } from '../../lib/download';
 import { errorText } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
@@ -155,7 +155,7 @@ export const BomDiaGeneratorPage: React.FC = () => {
                 >
                   <Database className="w-3.5 h-3.5" />
                   {r
-                    ? `${BU_TITLE[bu]} · ${r.academicPeriod} · importação de ${ddmm(r.importacao)}`
+                    ? `${BU_TITLE[bu]} · ${r.academicPeriod} · importação de ${ddmm(r.importacao)} (dados até ${ddmm(numbersDate(r.importacao))})`
                     : `${BU_TITLE[bu]} · sem importação nos ${DIAS_DE_BUSCA} dias antes`}
                 </span>
               );

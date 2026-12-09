@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { addDaysIso } from '../../../lib/dates';
 import { errorText } from '../../../lib/errors';
+import { allRows } from '../../../lib/supabasePages';
 import type { ReportDetail, Snapshot } from '../../../lib/relatorioSemanal/fromSystem';
 import { latestPerPeriodAndGroup } from '../../../lib/goalImportService';
 import {
@@ -10,7 +11,6 @@ import {
 
 /** Até quantos dias antes da reunião o funil é lido (a curva acumulada começa no 1º dia com dado). */
 const DIAS_DE_HISTORICO = 200;
-const PAGINA = 1000;
 
 export interface DadosDoSistema {
   snaps: Snapshot[];
@@ -21,17 +21,6 @@ export interface DadosDoSistema {
 }
 
 const numOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-
-/** Lê em páginas (o Supabase devolve no máximo 1000 linhas por vez). */
-async function todasAsLinhas<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let de = 0; ; de += PAGINA) {
-    const { data, error } = await consulta(de, de + PAGINA - 1);
-    if (error) throw error;
-    out.push(...(data ?? []));
-    if (!data || data.length < PAGINA) return out;
-  }
-}
 
 /** Curva diária de cada modalidade da graduação gravada pela tela "Importar metas" (a importação ativa mais recente). */
 async function curvasImportadas(): Promise<CurvaExcel[]> {
@@ -45,7 +34,7 @@ async function curvasImportadas(): Promise<CurvaExcel[]> {
   const imports = latestPerPeriodAndGroup((data ?? []) as MetaImportada[]);
   if (!imports.length) return [];
   const ids = imports.map((i) => i.id);
-  const diarios = await todasAsLinhas<MetaDiaria>((de, ate) =>
+  const diarios = await allRows<MetaDiaria>((de, ate) =>
     supabase
       .from('goal_daily_data')
       .select('import_id, reference_date, aa, target, actual')
@@ -71,7 +60,7 @@ export function useDadosDoSistema(dataIso: string) {
       try {
         const desde = addDaysIso(dataIso, -DIAS_DE_HISTORICO);
         const [snaps, details, deadlines, curvasMetas] = await Promise.all([
-          todasAsLinhas<Snapshot>((de, ate) =>
+          allRows<Snapshot>((de, ate) =>
             supabase
               .from('official_funnel_snapshots')
               .select('academic_period, goal_group, stage, reference_date, aa, meta, atual, aa_final, meta_final')
@@ -82,7 +71,7 @@ export function useDadosDoSistema(dataIso: string) {
               .order('stage', { ascending: true })
               .range(de, ate)
           ),
-          todasAsLinhas<ReportDetail>((de, ate) =>
+          allRows<ReportDetail>((de, ate) =>
             supabase
               .from('bi_report_details')
               .select('report, scope, academic_period, reference_date, data')

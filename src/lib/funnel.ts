@@ -10,7 +10,7 @@
 //   - Pacing: ritmo necessário por dia até a data limite (o que falta para a
 //     meta de fechamento ÷ dias restantes, igual ao "Ritmo nec." da home);
 //   - Ritmo real: média por dia dos últimos 7 dias (compara com o Pacing).
-import { addDaysIso } from './dates';
+import { addDaysIso, daysBetween } from './dates';
 
 export type FunnelStage = 'insc' | 'mfin' | 'macad';
 export const FUNNEL_STAGES: { key: FunnelStage; label: string }[] = [
@@ -34,7 +34,14 @@ export interface FunnelSnapshot {
 export interface FunnelUnit {
   key: string;
   label: string;
+  /** goal_groups gravados pelos PDFs da importação diária. */
   groups: string[];
+  /**
+   * goal_groups das metas do Excel (tela Importar Metas), quando diferem dos PDFs.
+   * O PDF da BU Digital já vem inteiro (EAD + Flex) como graduacao_ead; no Excel,
+   * graduacao_ead é só o EAD e o Flex vem em graduacao_dlex.
+   */
+  excelGroups?: string[];
   /** Soma de várias modalidades (BU). */
   isBu?: boolean;
 }
@@ -44,7 +51,7 @@ export const FUNNEL_UNITS: FunnelUnit[] = [
   { key: 'graduacao_presencial', label: 'Presencial', groups: ['graduacao_presencial'] },
   { key: 'graduacao_semipresencial', label: 'Semipresencial', groups: ['graduacao_semipresencial'] },
   { key: 'graduacao_aovivo', label: 'Ao Vivo', groups: ['graduacao_aovivo'] },
-  { key: 'bu_digital', label: 'BU Digital', groups: ['graduacao_ead'], isBu: true },
+  { key: 'bu_digital', label: 'BU Digital', groups: ['graduacao_ead'], excelGroups: ['graduacao_ead', 'graduacao_dlex'], isBu: true },
   { key: 'tecnico_presencial', label: 'Técnico', groups: ['tecnico_presencial'] },
 ];
 
@@ -70,7 +77,7 @@ export interface StageRow {
   realPerDay: number | null;
 }
 
-/** Meta diária importada (Excel), no formato de useOfficialGoals. */
+/** Meta diária importada (Excel), no formato de useExcelGoals. */
 export interface DailyTargetPoint {
   period: string;
   group: string;
@@ -86,9 +93,6 @@ export interface UnitView {
   rows: StageRow[];
 }
 
-const DAY_MS = 86400000;
-export const daysBetween = (from: string, to: string) =>
-  Math.round((Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10))) / DAY_MS);
 
 /** Dias da data do relatório até a data limite (igual ao "Ritmo nec." da home). */
 export const remainingDaysUntil = (date: string, closing: string | null | undefined) =>
@@ -139,7 +143,7 @@ export function buildUnitView(
     if (!now.length) continue;
     const before = unit.groups.map(g => latestOf(g, key, d7));
     const presentGroups = now.map(s => s.goal_group);
-    const beforeOfPresent = before.filter((s, i) => presentGroups.includes(unit.groups[i]));
+    const beforeOfPresent = before.filter((_, i) => presentGroups.includes(unit.groups[i]));
 
     const aa = now.reduce((t, s) => t + n(s.aa), 0);
     const meta = now.reduce((t, s) => t + n(s.meta), 0);
@@ -159,7 +163,7 @@ export function buildUnitView(
 
     let metaDia: number | null = null;
     let metaDiaSource: StageRow['metaDiaSource'] = null;
-    const excel = key === 'mfin' ? excelTargetFor(dailyTargets, unit.groups, period, date) : null;
+    const excel = key === 'mfin' ? excelTargetFor(dailyTargets, unit.excelGroups ?? unit.groups, period, date) : null;
     if (excel !== null) {
       metaDia = excel;
       metaDiaSource = 'excel';

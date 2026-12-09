@@ -30,7 +30,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
   const { profiles } = useAuth();
   const [selectedSellerFilter, setSelectedSellerFilter] = useState<string | null>(null);
 
-  // Selected date state (defaults to today)
+  // Data escolhida (começa em hoje)
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [copiedSuccess, setCopiedSuccess] = useState(false);
   const [selectedModalityFilter, setSelectedModalityFilter] = useState<string | null>(null);
@@ -90,7 +90,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
   const modalityOf = (s: Sale) =>
     s.missing_fields?.includes('modality') ? 'Falta preencher' : normalizeModalityName(s.custom_data?.modality) || 'Falta preencher';
 
-  // Filter sales for the selected date - strictly based on Data da Venda (never created_at)
+  // Vendas da data escolhida, sempre pela Data da Venda (nunca created_at)
   const daySales = useMemo(() => {
     return sales.filter((s) => {
       const saleDate = getSaleDateBr(s);
@@ -100,9 +100,9 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
 
   // Total do dia
   const dayTotalCount = daySales.length;
-  // Breakdown by modality
+  // Por modalidade
   const modalityStats = useMemo(() => {
-    // Counts map
+    // Contagem
     const counts: Record<string, { count: number }> = {};
 
     // Todas as modalidades começam com 0
@@ -128,7 +128,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
     return Object.keys(modalityStats).filter((name) => !standardNames.has(name) && modalityStats[name].count > 0);
   }, [modalityStats]);
 
-  // Group modalities by category
+  // Agrupa as modalidades por categoria
   const categories = useMemo(() => {
     const list = [
       {
@@ -185,7 +185,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
     return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'));
   }, [profiles, daySales]);
 
-  // Breakdown by FDI channel
+  // Por canal FDI
   const fdiStats = useMemo(() => {
     const counts: Record<string, { count: number }> = {};
 
@@ -206,7 +206,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
     return counts;
   }, [daySales]);
 
-  // Combined list of standard channels + any extra channel that appears in sales
+  // Canais padrão + qualquer outro canal que apareça nas vendas
   const fdiList = useMemo(() => {
     const standardSet = new Set(STANDARD_FDI_CHANNELS);
     const extraChannels = Object.keys(fdiStats).filter(
@@ -251,7 +251,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
     return result;
   }, [daySales, selectedModalityFilter, selectedFdiFilter, selectedSellerFilter, tableSearch]);
 
-  // Copy structured closing summary to clipboard (ready for WhatsApp / Telegram)
+  // Copia o fechamento pronto para colar no WhatsApp
   const handleCopyClosingSummary = async () => {
     let text = `📊 *FECHAMENTO DIÁRIO - ${selectedDateFormatted}*\n`;
     text += `🎯 *Total de Boletos:* ${dayTotalCount}\n\n`;
@@ -352,7 +352,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
           {/* Controls: Date Picker, Day Nav & Actions */}
           <div className="flex flex-wrap items-center gap-2">
             
-            {/* Date Navigation group */}
+            {/* Navegação de datas */}
             <div className="flex items-center bg-gray-50 border border-gray-200 rounded-xl p-1 text-xs font-semibold text-gray-700">
               <button
                 onClick={handlePrevDay}
@@ -431,7 +431,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
 
         </div>
 
-        {/* Highlight KPI: Total Boletos do Dia */}
+        {/* Destaque: total de boletos do dia */}
         <div className="pt-4 mt-4 border-t border-gray-100">
           <div className="inline-flex items-center gap-3.5 p-3 px-4 rounded-xl bg-gradient-to-r from-indigo-50/70 to-blue-50/40 border border-indigo-100/80">
             <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
@@ -482,7 +482,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
           {categories.map((category) => {
             const CatIcon = category.icon;
             
-            // Subtotal of this category
+            // Subtotal da categoria
             const categorySubtotal = category.items.reduce(
               (acc, item) => acc + (modalityStats[item.name]?.count || 0),
               0
@@ -508,7 +508,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
                   </span>
                 </div>
 
-                {/* Modality Items List */}
+                {/* Lista de modalidades */}
                 <div className="p-3 divide-y divide-gray-100 flex-1">
                   {category.items.map((mod) => {
                     const count = modalityStats[mod.name]?.count || 0;
@@ -631,7 +631,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
           )}
         </div>
 
-        {/* Responsive Grid of FDI Cards */}
+        {/* Cartões das FDI */}
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
           {fdiList.map((item) => {
             const isSelected = selectedFdiFilter === item.name;
@@ -759,7 +759,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
             </div>
           </div>
 
-          {/* Search input in table */}
+          {/* Busca na tabela */}
           <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -772,7 +772,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
           </div>
         </div>
 
-        {/* Table Body */}
+        {/* Linhas da tabela */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-gray-50 text-gray-500 font-semibold border-b border-gray-200/80 uppercase text-[10px] tracking-wider">

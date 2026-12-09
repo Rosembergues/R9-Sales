@@ -1,23 +1,17 @@
 -- =====================================================================
--- R9 Hub · Automação do Ranking de Unidades (Power BI → Supabase)
---
--- ATUALIZAÇÃO: hoje quem envia é o script Python scripts/run_daily_import.py
--- (o Power Automate saiu). Ele grava pela API REST usando as funções de
--- automacao-token-importacao.sql. O role power_automate_ingest continua
--- aqui só para quem preferir conexão Postgres direta.
+-- R9 Hub · Ranking de Unidades (Power BI → Supabase)
 --
 -- O Power BI manda por e-mail o PDF "Rankings" (BU Digital / BU Presencial),
--- uma tabela com uma linha por unidade. O que a home quer mostrar é só
--- duas coisas por dia: a posição do R9-Taquara nesse ranking e o total de
--- matrícula do conjunto das unidades (linha "Total" do relatório).
+-- uma tabela com uma linha por unidade. O script scripts/run_daily_import.py
+-- grava aqui a posição do R9-Taquara e o total do conjunto das unidades
+-- (linha "Total"), pela função ingest_unit_ranking
+-- (automacao-token-importacao.sql). A tabela inteira vai para
+-- bi_report_details (relatorio-semanal-sistema.sql).
 --
--- Mesmo mecanismo do Funil de Captação (ver automacao-funil-captacao.sql):
--- o Power Automate só consegue INSERT na caixa de entrada; um gatilho
--- SECURITY DEFINER mescla isso na tabela final.
+-- A caixa de entrada só recebe; o gatilho SECURITY DEFINER abaixo mescla
+-- na tabela final unit_ranking_daily, que o card da Home lê.
 --
 -- Rodar no Supabase: SQL Editor → colar tudo → Run. Pode rodar mais de uma vez.
--- Reaproveita o role power_automate_ingest criado em automacao-funil-captacao.sql
--- (rode aquele arquivo primeiro se ainda não rodou).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -26,7 +20,7 @@
 create table if not exists public.unit_ranking_inbox (
   id uuid primary key default gen_random_uuid(),
   received_at timestamp with time zone not null default timezone('utc'::text, now()),
-  source text not null default 'power_automate',
+  source text not null default 'python_local',
   reference_date date not null,
   bu text not null check (bu in ('bu_presencial', 'bu_digital')),
   academic_period text,
@@ -47,22 +41,14 @@ drop policy if exists "Somente usuários autorizados" on public.unit_ranking_inb
 create policy "Somente usuários autorizados" on public.unit_ranking_inbox as restrictive for all to anon, authenticated
   using (public.is_approved_user()) with check (public.is_approved_user());
 
-drop policy if exists "Automação grava na caixa de entrada" on public.unit_ranking_inbox;
-create policy "Automação grava na caixa de entrada" on public.unit_ranking_inbox
-  for insert to power_automate_ingest with check (true);
-
 drop policy if exists "Admins veem a caixa de entrada" on public.unit_ranking_inbox;
 create policy "Admins veem a caixa de entrada" on public.unit_ranking_inbox
   for select using (public.is_admin_user());
 
-drop policy if exists "Automação relê a própria caixa de entrada" on public.unit_ranking_inbox;
-create policy "Automação relê a própria caixa de entrada" on public.unit_ranking_inbox
-  for select to power_automate_ingest using (true);
-
-grant insert, select on public.unit_ranking_inbox to power_automate_ingest;
-
 -- ---------------------------------------------------------------------
--- 2. Tabela final: uma linha por (dia, BU). A home lê daqui.
+-- 2. Tabela final: uma linha por (dia, BU, período). A home lê daqui.
+--    Com o período na chave, rankings de dois períodos no mesmo dia (virada
+--    de ciclo) ficam lado a lado em vez de um sobrescrever o outro.
 -- ---------------------------------------------------------------------
 create table if not exists public.unit_ranking_daily (
   id uuid primary key default gen_random_uuid(),
@@ -77,8 +63,21 @@ create table if not exists public.unit_ranking_daily (
   market_meta numeric,
   market_real numeric,
   updated_at timestamp with time zone not null default timezone('utc'::text, now()),
-  unique (reference_date, bu)
+  constraint unit_ranking_daily_dia_bu_periodo unique nulls not distinct (reference_date, bu, academic_period)
 );
+
+-- Instalação anterior: a chave era só (dia, BU).
+alter table public.unit_ranking_daily drop constraint if exists unit_ranking_daily_reference_date_bu_key;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.unit_ranking_daily'::regclass and conname = 'unit_ranking_daily_dia_bu_periodo'
+  ) then
+    alter table public.unit_ranking_daily
+      add constraint unit_ranking_daily_dia_bu_periodo unique nulls not distinct (reference_date, bu, academic_period);
+  end if;
+end $$;
 
 alter table public.unit_ranking_daily enable row level security;
 
@@ -97,7 +96,7 @@ create policy "Admins gerenciam ranking" on public.unit_ranking_daily
 -- ---------------------------------------------------------------------
 -- 3. Gatilho: toda linha inserida na caixa de entrada vira um upsert em
 --    unit_ranking_daily (SECURITY DEFINER: roda com privilégio de quem
---    criou a função, não do power_automate_ingest).
+--    criou a função).
 -- ---------------------------------------------------------------------
 create or replace function public.ingest_unit_ranking_from_inbox()
 returns trigger
@@ -113,8 +112,7 @@ begin
     values (
       new.reference_date, new.bu, new.academic_period, new.our_rank, new.our_aa, new.our_meta, new.our_real, new.market_aa, new.market_meta, new.market_real, timezone('utc'::text, now())
     )
-    on conflict (reference_date, bu) do update set
-      academic_period = excluded.academic_period,
+    on conflict (reference_date, bu, academic_period) do update set
       our_rank = excluded.our_rank,
       our_aa = excluded.our_aa,
       our_meta = excluded.our_meta,

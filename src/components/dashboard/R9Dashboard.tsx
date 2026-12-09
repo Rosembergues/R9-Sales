@@ -137,7 +137,7 @@ export const R9Dashboard: React.FC = () => {
   const [plannerSection, setPlannerSection] = useState<PlannerSection>(() => readDashboardRoute().plannerSection);
   const [showNewSaleModal, setShowNewSaleModal] = useState(false);
 
-  // Keep viewRole aligned if user changes
+  // Mantém o modo de visão alinhado quando o usuário muda
   useEffect(() => {
     if (currentUser?.role !== 'admin') {
       setViewRole('membro');
@@ -174,7 +174,7 @@ export const R9Dashboard: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Security guard: Non-admin or member view mode cannot view admin team management
+  // Proteção: quem não é admin (ou está no modo consultor) não vê o Gerenciar Equipe
   useEffect(() => {
     if ((!isActualAdmin || viewRole === 'membro') && (activeTab === 'equipe' || activeTab === 'metas' || activeTab === 'metas_importacao' || (activeTab === 'planner' && plannerSection === 'tags'))) {
       setActiveTab('home');
@@ -757,7 +757,7 @@ export const R9Dashboard: React.FC = () => {
               />
             )}
 
-            {/* View switcher based on sidebar selection */}
+            {/* Tela escolhida no menu lateral */}
             {activeTab === 'canvas' && (
               <div className="space-y-4 animate-in fade-in duration-200">
                 <div>

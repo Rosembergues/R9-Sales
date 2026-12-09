@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { GoalImportGroup, parseGoalFile, totalsOf, TEACHING_MODELS, ModelMetadata, getModelMetadata } from '../../lib/goalImport';
 import { latestPerPeriodAndGroup, saveGoalImport } from '../../lib/goalImportService';
-import { invalidateOfficialGoals } from '../../hooks/useOfficialGoals';
+import { invalidateExcelGoals } from '../../hooks/useExcelGoals';
 import { syncCurrentAndFutureGoals } from '../../lib/goalWeights';
 import { errorText } from '../../lib/errors';
 import { StoredPreview, COMMON_PERIODS, formatNumber, buildPreview, ReviewItem, itemBlockingErrors } from './goalImport/shared';
@@ -35,7 +35,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
   const [reviewItems, setReviewItems] = useState<ReviewItem[] | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Group models by section
+  // Agrupa as modalidades por seção
   const buPresencialModels = useMemo(() => TEACHING_MODELS.filter(m => m.buKey === 'bu_presencial'), []);
   const buDigitalModels = useMemo(() => TEACHING_MODELS.filter(m => m.buKey === 'bu_digital'), []);
   const posModels = useMemo(() => TEACHING_MODELS.filter(m => m.buKey === 'pos'), []);
@@ -234,7 +234,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
 
     let weightNote = '';
     if (saved) {
-      invalidateOfficialGoals();
+      invalidateExcelGoals();
       // Meta oficial mudou: redistribui pelos pesos da semana atual em diante
       try {
         const consultantIds = profiles.filter(p => p.status !== 'inactive').map(p => p.id);

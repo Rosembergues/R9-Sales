@@ -7,7 +7,7 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 
 | # | Arquivo | O que faz |
 |---|---------|-----------|
-| 1 | `schema.sql` | Tabelas principais (perfis, metas, importações de metas, vendas, mensagens, tarefas, tags) com RLS e gatilhos. |
+| 1 | `schema.sql` | Tabelas principais (perfis, metas, importações de metas, vendas, mensagens, tarefas, tags) com RLS e gatilhos. **Só para banco novo:** no banco em produção ele falha e traria de volta proteções antigas. |
 | 2 | `vendas-ajustes.sql` | Colunas de vendas que o app grava, regra "consultor lança para colega" e correções de vendas antigas. |
 | 3 | `vendas-duplicadas.sql` | Lista vendas com a mesma oportunidade e cria o índice que impede duplicar. Pode pedir para resolver duplicadas antes. |
 | 4 | `comparador-precos.sql` | Tabelas do Comparador de Preços (importações, cursos, limite de ofensividade). |
@@ -16,15 +16,24 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 7 | `metas-pesos.sql` | Peso de cada consultor por BU e marcação de ajuste manual nas metas. |
 | 8 | `equipe-protecoes.sql` | Só admin muda função; ninguém se bloqueia; o último admin não pode ser removido. |
 | 9 | `vendas-completas.sql` | Recusa venda nova incompleta e mostra quantas vendas antigas estão incompletas. |
-| 10 | `automacao-funil-captacao.sql` | Caixa de entrada (`goal_daily_inbox`) do Funil de Captação. Para manter snapshots oficiais separados das metas manuais, rode também o passo 13. |
-| 11 | `automacao-ranking-unidades.sql` | Caixa de entrada (`unit_ranking_inbox`) e tabela `unit_ranking_daily` com a posição do R9-Taquara e o total do mercado, gravados pela importação diária a partir do relatório "Ranking Unidades". Rode `automacao-funil-captacao.sql` antes (reaproveita o role de lá). |
-| 12 | `automacao-token-importacao.sql` | Acesso restrito da importação diária (script Python): tokens guardados só como hash e as funções `ingest_funil_captacao` / `ingest_unit_ranking`, que só gravam nas caixas de entrada. Substitui o uso da chave `service_role` no script. |
-| 13 | `separacao-metas-automacao.sql` | Separa os snapshots dos PDFs das metas manuais (`goal_daily_data`), abastece os quadros oficiais da Home e restaura os dados manuais de 26/11/2026 afetados pelo gatilho anterior. |
+| 10 | `automacao-funil-captacao.sql` | **Legado** (sem uso desde 09/12/2026): caixa de entrada antiga (`goal_daily_inbox`) do Funil de Captação. Fica na ordem porque o passo 12 a referencia. |
+| 11 | `automacao-ranking-unidades.sql` | Caixa de entrada (`unit_ranking_inbox`) e tabela `unit_ranking_daily` com a posição do R9-Taquara e o total do mercado, gravados pela importação diária a partir do relatório "Ranking Unidades". Uma linha por dia, BU e período (o período entrou na chave em 09/12/2026: se instalou antes, rode de novo). |
+| 12 | `automacao-token-importacao.sql` | Acesso restrito da importação diária (script Python): tokens guardados só como hash e as funções `ingest_funil_captacao` / `ingest_unit_ranking`, que só gravam nas caixas de entrada. |
+| 13 | `separacao-metas-automacao.sql` | **Legado** (sem uso desde 09/12/2026): `official_goal_snapshots`, que a Home lia antes de passar para `official_funnel_snapshots` (passo 17). Num banco novo pode pular. |
 | 14 | `equipe-remover-bloqueado.sql` | Ao bloquear ou excluir alguém, tira a pessoa de todas as tarefas do Planejamento (cadastro e execuções) e limpa quem já está bloqueado. Rode depois do passo 6. |
 | 15 | `consulta-precos-cursos.sql` | Consulta de Preços de Cursos: tabelas de preço enviadas (planilha TD já lida, em jsonb) e o modelo do texto para o candidato. Autenticados leem; só admin grava. Se `acesso-autorizacao.sql` já rodou, também aplica a trava de autorizados. |
 | 16 | `bot-whatsapp.sql` | Função `bot_course_price_data()` que entrega ao bot de WhatsApp só a tabela de preços ativa e o modelo do texto. Rode depois do passo 15. |
+| 17 | `desempenho-funil.sql` | Etapas do funil por dia (`official_funnel_snapshots`: INSC, M.FIN, M.ACAD), a única gravação do funil, e a data limite de cada período (`academic_period_deadlines`). Quadros oficiais da Home, Desempenho, Bom Dia e Relatório Semanal. Depois do passo 12. |
+| 18 | `relatorio-semanal-sistema.sql` | Etapa FIN. DOC do técnico e as tabelas inteiras dos relatórios (`bi_report_details`: ranking de unidades e cursos do técnico) para o Relatório Semanal. Depois do passo 17. |
+| 19 | `login-avisos.sql` | Deixa o login diferenciar "e-mail não encontrado" de "senha incorreta" (só para os domínios aceitos no cadastro). |
+| 20 | `tarefas-salvar-envios.sql` | Função `update_task_with_submissions` usada ao salvar uma tarefa do Planejamento. Depois do passo 6. |
+| 21 | `vendas-consultor-bloqueado.sql` | Venda nova não pode ir para consultor bloqueado ou aguardando autorização. |
 
-`tarefas-modelo-limpeza.sql` foi uma limpeza única, depois da migração das tarefas antigas. Não precisa rodar num banco novo.
+Limpezas únicas, só para o banco em produção (não precisam rodar num banco novo):
+
+- `tarefas-modelo-limpeza.sql`: depois da migração das tarefas antigas.
+- `limpeza-legado-automacao.sql`: tira o acesso do Power Automate (não usado) e apaga as 2 importações de metas criadas pelo gatilho antigo.
+- `aposentar-metas-pdf-antigas.sql`: apaga `goal_daily_inbox`, `official_goal_snapshots` e suas funções, que pararam de receber dados em 09/12/2026. Rode depois de alguns dias com a Home certa; apaga o histórico dessas tabelas.
 
 > Tabela nova criada depois do passo 5 precisa da sua própria política
 > "Somente usuários autorizados" (veja `metas-pesos.sql` como exemplo), ou o passo 5 deve ser rodado de novo.

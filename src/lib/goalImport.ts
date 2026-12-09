@@ -1,4 +1,4 @@
-import { excelSerialToIso } from './dates';
+import { cellDate } from './cells';
 import { stripAccents } from './text';
 
 type GoalTeachingModel =
@@ -246,26 +246,6 @@ const toNumber = (value: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-const toIsoDate = (value: unknown): string | null => {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    const y = value.getFullYear();
-    const m = String(value.getMonth() + 1).padStart(2, '0');
-    const d = String(value.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const fromSerial = excelSerialToIso(value);
-    if (fromSerial) return fromSerial;
-  }
-  const s = String(value ?? '').trim();
-  if (!s) return null;
-  const br = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
-  if (br) return `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
-  const iso = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
-  if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
-  return null;
-};
-
 const isHeaderDate = (v: string) => v === 'data' || v === 'date';
 const isHeaderAA = (v: string) => v === 'aa' || v.includes('aa dinamico') || v.includes('anterior');
 const isHeaderTarget = (v: string) => v === 'meta' || v.includes('meta');
@@ -420,7 +400,7 @@ function parseGoalRows(rows: unknown[][], fileName: string): ParsedGoalFile {
   const add = (a: number | null, b: number | null) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
 
   rows.slice(headerIndex + 1).forEach(r => {
-    const date = toIsoDate(r[dateIdx]);
+    const date = cellDate(r[dateIdx]);
     if (!date) return; // linhas de total ou em branco
     const row: ParsedGoalRow = {
       date,

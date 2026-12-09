@@ -68,8 +68,11 @@ src/
     components/planner/    dados (usePlannerData), ações (usePlannerActions) e blocos da tela
     components/taskDetail/ janela de uma tarefa: estado, visão do consultor e do admin
     services/              leitura/gravação de tarefas, cadastros, tags e equipe
+  hooks/                   dados compartilhados entre telas: useExcelGoals (metas do Excel da tela Importar Metas),
+                           usePdfGoals (M.FIN de official_funnel_snapshots, a mesma tabela do Desempenho), useUnitRanking, usePeriodDeadlines
   lib/                     regras sem tela (testáveis):
     supabase.ts            conexão única com o banco
+    supabasePages.ts       ler todas as linhas em páginas de 1000 e o cache de 5 minutos dos hooks
     localCache.ts          o que fica guardado no navegador (fila offline, perfis, metas)
     dates.ts               datas no fuso local
     saleOptions.ts         produtos, modalidades, turnos, FDI e campos obrigatórios da venda
@@ -79,31 +82,33 @@ src/
     saleValidation.ts      oportunidade duplicada, data da venda
     goalImport*.ts         leitura e gravação das metas do Power BI
     goalWeights.ts         distribuição das metas por peso
-    goalProgress.ts, performance.ts, saleCycle.ts   cálculos de metas, desempenho e ciclo
+    goalProgress.ts, saleCycle.ts   cálculos de metas e do ciclo da venda
+    funnel.ts              funil oficial da página de Desempenho
     priceComparison*.ts    leitura e comparação da planilha da concorrência
     coursePrices*.ts       Consulta de Preços: leitura da planilha TD, valores, texto e link do WhatsApp (sem tela, para o futuro bot)
     bomDia.ts              números do Bom Dia (M.FIN de cada BU) pela importação diária
-    powerBiNumber.ts       números como o Power BI escreve no PDF
     relatorioSemanal/      Relatório Semanal: dados do sistema (fromSystem), PowerPoint (pptxFill, pptxXml) e gráfico da curva
     coordenacao*.ts        regras e .zip dos relatórios da Coordenação
     readSheetRows.ts, simpleXlsx.ts   ler planilha/CSV e gerar .xlsx simples
+    cells.ts               número e data de uma célula de planilha (preços e metas)
     text.ts, download.ts   tirar acentos; baixar arquivo gerado no navegador
     errors.ts              texto de erro
     dbTypes.ts             formato das linhas lidas do banco (tarefas, metas, comparador...)
 supabase/                  scripts do banco e a ordem de execução
 server/                    bot de WhatsApp (webhook); api/whatsapp.js é gerado dele (npm run bot:build)
-docs/                      guias (bot-whatsapp.md: como ligar o bot na Meta e na Vercel)
+docs/                      guias (bot-whatsapp.md: como ligar o bot na Meta e na Vercel;
+                           mapa-importacoes.html: de onde vem e para onde vai cada dado importado)
 scripts/
   run-tests.mjs            executor dos testes (usa o esbuild que já vem com o Vite)
   empacotar.mjs            gera o app.zip sem segredos
   run_daily_import.py      importação diária dos PDFs do Power BI (ver "Importação diária" abaixo)
+  comum.py                 .env, console e pastas, usados pelos scripts da importação
   baixar_outlook.py        baixa do Outlook os PDFs do dia (1º passo da importação; --listar só mostra)
   parse_bi_pdf.py          leitura dos PDFs (Funil de Captação e Ranking Unidades)
   supabase_writer.py       gravação no Supabase
   reprocessar_funil.py     regrava as etapas do funil a partir dos PDFs em processados/ (histórico do D-7)
-  conferir_pdfs.py         confere o parsing de uma pasta de PDFs sem gravar nada
+  conferir_pdfs.py         mostra tudo o que a importação gravaria de uma pasta de PDFs, sem gravar nada
   gerar_token_importacao.py  cria o token de acesso restrito da importação
-  lembrete_download.ps1    lembrete (popup) para baixar os PDFs antes da importação
 ```
 
 ### Convenções
@@ -176,8 +181,8 @@ Cada execução grava um log em `<pasta>/logs/AAAA-MM-DD.log`. Se o Outlook falh
 3. Copie `scripts/.env.example` para `scripts/.env` e preencha.
 4. Para conferir sem gravar: `python scripts/conferir_pdfs.py <pasta>`.
 
-**Página de Desempenho:** além do M.FIN (metas), a importação grava as etapas INSC, M.FIN e M.ACAD de cada funil em `official_funnel_snapshots` (`supabase/desempenho-funil.sql`). A página mostra, por modalidade e por BU (BU Presencial = Presencial + Semi + Ao Vivo): AA / Meta / Atual, o que entrou nos últimos 7 dias, Meta Dia (Mat Fin igual à "Meta do dia" da home; Inscritos e Mat Acad pela subida da meta do Power BI) e Pacing (ritmo necessário até a data limite de cada período) (cadastrada pelo admin na própria página). Para trazer o histórico dos PDFs já arquivados: `python scripts/reprocessar_funil.py` (`--simular` só lista).
+**Funil e Página de Desempenho:** a importação grava as etapas INSC, M.FIN e M.ACAD de cada funil numa tabela só, `official_funnel_snapshots` (`supabase/desempenho-funil.sql`). Os quadros oficiais da Home leem o M.FIN dali; se a gravação falhar, o PDF vai para `erros/`. A página mostra, por modalidade e por BU (BU Presencial = Presencial + Semi + Ao Vivo): AA / Meta / Atual, o que entrou nos últimos 7 dias, Meta Dia (Mat Fin igual à "Meta do dia" da home; Inscritos e Mat Acad pela subida da meta do Power BI) e Pacing (ritmo necessário até a data limite de cada período, cadastrada pelo admin na própria página). A mesma data limite vale para o "Ritmo nec." dos quadros oficiais da Home; sem ela, o quadro mostra "sem data limite". Para trazer o histórico dos PDFs já arquivados: `python scripts/reprocessar_funil.py` (`--simular` só lista).
 
 **Relatório Semanal:** a importação também grava a etapa FIN. DOC do técnico e as tabelas inteiras do Ranking de Unidades e dos cursos do técnico (`bi_report_details`). Rode `supabase/relatorio-semanal-sistema.sql` uma vez antes; sem ele, o popup avisa que essas partes não foram gravadas (o resto segue normal).
 
-O script usa só a chave pública + um token que só consegue gravar nas caixas de entrada. A chave `service_role` ainda funciona como plano B, mas dá acesso total ao banco: apague-a do `.env` quando o token estiver funcionando.
+O script usa só a chave pública + um token que só consegue gravar pelas funções de importação do banco. A chave `service_role` não é usada.

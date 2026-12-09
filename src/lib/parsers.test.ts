@@ -1,24 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePowerBiNumber } from './powerBiNumber';
 import { numero, paraData } from './coordenacao';
 import { detectCsvSeparator } from './readSheetRows';
 import { stripAccents } from './text';
 import { dateToExcelSerial, excelSerialToDate } from './dates';
-
-test('número do Power BI: milhar, decimal, % e (Blank)', () => {
-  assert.equal(parsePowerBiNumber('1.400'), 1400);
-  assert.equal(parsePowerBiNumber('1,400'), 1400);
-  assert.equal(parsePowerBiNumber('12.345.678'), 12345678);
-  assert.equal(parsePowerBiNumber('12,5'), 12.5);
-  assert.equal(parsePowerBiNumber('1.400,5'), 1400.5);
-  assert.equal(parsePowerBiNumber('1,400.5'), 1400.5);
-  assert.equal(parsePowerBiNumber('85%'), 85);
-  assert.equal(parsePowerBiNumber('(Blank)'), 0);
-  assert.equal(parsePowerBiNumber('-'), null);
-  assert.equal(parsePowerBiNumber(''), null);
-  assert.equal(parsePowerBiNumber('M.FIN'), null);
-});
 
 test('número de planilha: pt-BR com milhar sem vírgula e R$', () => {
   assert.equal(numero('1.234'), 1234);

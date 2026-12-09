@@ -98,7 +98,7 @@ export default function Register({ onSwitchToLogin }: RegisterProps) {
           </div>
         )}
 
-        {/* Form */}
+        {/* Formulário */}
         <form onSubmit={handleSubmit(handleRegister)} noValidate className="space-y-4">
           {/* Nome Completo */}
           <div>

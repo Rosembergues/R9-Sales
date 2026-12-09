@@ -9,7 +9,6 @@ import {
   defaultStartMonth,
   computeQuote,
   findOffer,
-  findOfferByText,
   normalizeBrPhone,
   normalizeSelection,
   optionsFor,
@@ -140,12 +139,6 @@ test('busca de curso sem acento e por palavras', () => {
   const courses = optionsFor(parsed.offers, {}).courses;
   assert.deepEqual(searchCourses(courses, 'história pedag'), ['HISTORIA - FORMACAO PEDAGOGICA']);
   assert.deepEqual(searchCourses(courses, 'adm'), ['ADMINISTRACAO']);
-});
-
-test('atalho do bot: texto livre → oferta', () => {
-  const o = findOfferByText(parsed.offers, 'administração, noite, semipresencial');
-  assert.equal(o?.modality, 'SEMIPRESENCIAL');
-  assert.equal(o?.ingress, 'VEST');
 });
 
 test('nomes com acento e siglas para o texto do candidato', () => {

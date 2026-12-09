@@ -1,3 +1,12 @@
+-- =====================================================================
+-- ATENÇÃO: só para montar um banco NOVO (passo 1 do supabase/README.md).
+-- Não rode no banco em produção: ele falha (a tabela sales de lá não tem a
+-- coluna collaborator_id) e traria de volta versões antigas das proteções
+-- de vendas e de equipe, que hoje ficam em vendas-ajustes.sql e
+-- equipe-protecoes.sql. Rodado no SQL Editor, o erro desfaz o arquivo
+-- inteiro, então uma execução que falhou não deixou nada gravado.
+-- =====================================================================
+
 -- ============================================================
 -- R9 Hub · Esquema base do banco (Supabase)
 --

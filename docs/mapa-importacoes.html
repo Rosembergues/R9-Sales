@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa das importações</title>
+<meta name="claude:search" content="Organograma do fluxo de dados de um sistema comercial: de onde cada informação importada vem (PDFs e planilhas do Power BI, formulários, planilhas de preço), por qual caminho passa, em qual tabela do banco é gravada e quais telas a leem. Inclui a lista de pontos de atenção encontrados e consultas SQL para conferir o banco. Parece um diagrama de arquitetura com relatório de auditoria.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: auditoria técnica para alinhar origem e destino dos dados
+   IDEA a planta de tubulação de uma obra: cada cano rotulado, do registro à torneira
+   PICTURE o organograma grande origem → caminho → banco → telas, com os pontos de atenção marcados
+   COLOUR branco, tinta #101418, azul (automático), ocre (Excel manual), ardósia (demais), vermelho só nos problemas, amarelo só na cifra-chave
+   TYPE Manrope 800 nos títulos, Manrope no texto, mono do sistema para nomes de tabela
+   LAYOUT título e cifras no topo, diagrama em largura total logo abaixo; no celular o diagrama rola de lado */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e8ecf0);--mute:light-dark(#5b6570,#9aa5b1);--line:light-dark(#e2e6ea,#27303a);--card:light-dark(#f5f7f9,#171d24);--pdf:light-dark(#1f5fd1,#6f9ff5);--xls:light-dark(#a86a00,#f0b545);--oth:light-dark(#6b7480,#8e99a6);--bad:light-dark(#d1342f,#ff6b63);--yel:#ffd84a}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-size:clamp(24px,2.6vw,30px);line-height:1.1;letter-spacing:-.015em;font-weight:800;margin:0 0 10px;text-wrap:balance}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:17px;color:var(--ink)}
+.mute{color:var(--mute)}
+code,.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:.88em;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fg{padding:14px 16px;border:1px solid var(--line);border-radius:10px}
+.fg b{display:block;font-size:clamp(30px,3.4vw,40px);line-height:1;font-weight:800;white-space:nowrap}
+.fg span{font-size:14px;color:var(--mute)}
+.fg.key{background:var(--yel);border-color:var(--yel);color:#101418}
+.fg.key span{color:#3a3000}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:18px 0 10px;color:var(--mute)}
+.legend i{display:inline-block;width:22px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.legend .b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--bad);color:#fff;font-size:11px;font-weight:800;margin-right:6px;vertical-align:-3px}
+.scroll{overflow-x:auto}
+.dia{border:1px solid var(--line);border-radius:12px;padding:6px 0}
+.dia svg{display:block;width:100%;min-width:1000px;height:auto}
+svg text{font-family:Manrope,system-ui,sans-serif}
+.nd rect{fill:var(--bg);stroke:var(--line);stroke-width:1.2}
+.nd .t{font-size:13px;font-weight:700;fill:var(--ink)}
+.nd .s{font-size:11.5px;fill:var(--mute)}
+.nd{cursor:pointer}
+.nd:focus{outline:none}
+.nd:focus rect,.nd.on rect{stroke:var(--ink);stroke-width:2}
+.ed{fill:none;stroke-width:1.8;opacity:.75;transition:opacity .15s}
+.dim .ed{opacity:.08}
+.dim .ed.on{opacity:1;stroke-width:2.6}
+.dim .nd{opacity:.35}
+.dim .nd.on,.dim .nd.near{opacity:1}
+.hint{font-size:14px;color:var(--mute);margin-top:8px}
+.btn{font:600 15px Manrope,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:focus-visible{outline:2px solid var(--pdf);outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{text-align:left;font-weight:700;padding:8px 10px;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.ign td{color:var(--mute)}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:1px 8px;border-radius:20px;white-space:nowrap}
+.tag.pdf{background:color-mix(in srgb,var(--pdf) 14%,transparent);color:var(--pdf)}
+.tag.xls{background:color-mix(in srgb,var(--xls) 16%,transparent);color:var(--xls)}
+.tag.oth{background:color-mix(in srgb,var(--oth) 16%,transparent);color:var(--oth)}
+.issues{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+.is{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:var(--bg);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.is:hover,.is:focus-visible{border-color:var(--ink);outline:none}
+.is h3{font-size:17px;line-height:1.25;margin:0 0 6px;display:flex;gap:10px;align-items:flex-start}
+.is h3 .n{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--bad);color:#fff;font-size:13px;font-weight:800}
+.is p{font-size:15px;margin:0 0 8px}
+.sev{font-size:13px;font-weight:700}
+.sev.alta{color:var(--bad)}
+.sev.media{color:var(--xls)}
+.sev.baixa{color:var(--mute)}
+.sev.feito{color:light-dark(#047857,#4ade80)}
+pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13.5px;line-height:1.5;margin:0}
+.leg li{margin-bottom:6px}
+.alt{background:var(--card)}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px;font-weight:600}
+.nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid var(--line);flex:none}
+.nav a:hover{border-color:var(--ink)}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);font-weight:700;text-align:left;flex:none;max-width:40%}}
+@media(prefers-reduced-motion:reduce){.ed{transition:none}}
+</style>
+</head>
+<body>
+<section class="band">
+<div class="wrap">
+<div class="top">
+<div>
+<h1>O M.FIN do Power BI é gravado em três lugares, e cada tela lê um deles</h1>
+<p class="lead">Mapa de tudo o que entra no R9 Hub: de onde vem, por onde passa, em qual tabela fica e quem lê. Levantado no código em 09/12/2026 (scripts Python, SQL do Supabase e telas). As consultas do fim da página foram rodadas no banco em 09/12; o resultado está em cada ponto de atenção.</p>
+<nav class="nav scroll" aria-label="Seções"><a href="#organograma">Organograma</a><a href="#pdf">Importação diária</a><a href="#manuais">Envios pelo site</a><a href="#problemas">Pontos de atenção</a><a href="#sql">Conferir no banco</a><a href="#legado">Legado</a></nav>
+</div>
+<div class="figs">
+<div class="fg key"><b>3</b><span>tabelas guardam o M.FIN, lidas por telas diferentes</span></div>
+<div class="fg"><b>7</b><span>origens de dados</span></div>
+<div class="fg"><b>9</b><span>telas e o bot que leem</span></div>
+<div class="fg"><b>9</b><span>pontos de atenção</span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="organograma" style="padding-top:0">
+<div class="wrap">
+<div class="legend"><span><i style="background:var(--pdf)"></i>Automático: PDFs do e-mail do Power BI</span><span><i style="background:var(--xls)"></i>Excel do Power BI enviado na tela</span><span><i style="background:var(--oth)"></i>Outros envios e cadastros</span><span><span class="b">1</span>Ponto de atenção</span></div>
+<figure style="margin:0">
+<div class="dia scroll"><svg id="dia" role="img" aria-label="Organograma: sete origens de dados passam por importadores, são gravadas em tabelas do Supabase e lidas pelas telas do site. O M.FIN chega por dois caminhos e é gravado em três tabelas."></svg></div>
+<figcaption class="hint">Toque numa caixa para ver só as ligações dela; toque de novo, ou em <button class="btn" id="limpar" type="button" style="min-height:32px;padding:0 10px;font-size:13px">mostrar tudo</button>, para voltar. Os cartões de problema também acendem as caixas envolvidas.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band alt" id="pdf">
+<div class="wrap">
+<h2>Importação diária: cada PDF tem um destino certo</h2>
+<p>Todo dia o Agendador do Windows roda <code>run_daily_import.py</code>: baixa do Outlook (pasta <i>Relatórios BI</i>) os PDFs do dia, reconhece o tipo pela 1ª linha do PDF, a modalidade pelo filtro do topo e, se o filtro vier ambíguo, pelo nome do arquivo (assunto do e-mail). Grava pela API com o token de importação. A data gravada é a do dia da importação; os números vão até o dia anterior.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Relatório</th><th>Como é reconhecido</th><th>Vira</th><th>Grava em</th><th>Quem lê</th></tr></thead>
+<tbody id="tpdf"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="manuais">
+<div class="wrap">
+<h2>Envios pelo site: só o Excel de metas se mistura com os PDFs</h2>
+<p>Estes entram por uma tela, enviados por alguém. Todos vão direto para o banco pelo navegador, com as regras de acesso do Supabase.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Onde</th><th>O que é enviado</th><th>Quem</th><th>Grava em</th><th>Quem lê</th></tr></thead>
+<tbody id="tman"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="problemas">
+<div class="wrap">
+<h2>Pontos de atenção: todos os nove resolvidos em 09/12</h2>
+<p>Conferido no banco e corrigido no código em 09/12: os nove estão resolvidos (o 3 depois de rodar <code>limpeza-legado-automacao.sql</code>). Toque num cartão para acender as caixas no organograma.</p>
+<div class="issues" id="iss"></div>
+</div>
+</section>
+
+<section class="band" id="sql">
+<div class="wrap">
+<h2>Conferir no banco antes de corrigir</h2>
+<p>Só leitura: não alteram nada. Rode no Supabase em SQL Editor. Cada bloco diz qual ponto de atenção ele confirma.</p>
+<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="btn" id="copiar" type="button">Copiar SQL</button></div>
+<pre id="sqltxt">-- [3] Importações criadas pelo gatilho antigo (deviam não existir ou estar fora de "active")
+select id, academic_period, goal_group, status, imported_at
+from goal_imports
+where file_name = 'automacao-funil-captacao'
+order by imported_at;
+
+-- [3] Indício de dia do Excel sobrescrito pelo gatilho antigo:
+--     meta do Excel costuma ser fracionada; a diferença do PDF é número inteiro.
+select i.file_name, d.goal_group, d.reference_date, d.aa, d.target, d.actual
+from goal_daily_data d join goal_imports i on i.id = d.import_id
+where i.status = 'active' and d.reference_date between date '2026-11-20' and date '2026-12-09'
+  and d.target is not null and d.target = round(d.target) and d.target &lt;&gt; 0
+order by d.reference_date, d.goal_group;
+
+-- [4] Quantas linhas a tela de Desempenho tenta ler (a API entrega no máximo 1000)
+select count(*) as linhas, min(reference_date), max(reference_date)
+from official_funnel_snapshots;
+
+-- [7] Ranking com mais de um período no mesmo dia (um sobrescreve o outro)
+select reference_date, bu, array_agg(distinct academic_period) as periodos
+from unit_ranking_inbox
+group by 1, 2 having count(distinct academic_period) &gt; 1;</pre>
+</div>
+</section>
+
+<section class="band alt" id="legado">
+<div class="wrap">
+<h2>Legado: o que saiu na limpeza de 09/12 e o que ficou</h2>
+<ul class="leg">
+<li><b>Saiu:</b> role <code>power_automate_ingest</code> e suas políticas dos SQL de automação (no banco em produção, sai com <code>limpeza-legado-automacao.sql</code>); o card de ranking da Home não fala mais em Power Automate.</li>
+<li><b>Saiu:</b> o plano B com <code>SUPABASE_SERVICE_ROLE_KEY</code> em <code>supabase_writer.py</code>: a importação grava só com o token.</li>
+<li><b>Saiu:</b> <code>lembrete_download.ps1</code> e <code>instalar_lembrete.ps1</code> (a tarefa "R9Hub Lembrete BI" do Agendador já estava desativada).</li>
+<li><b>Saiu:</b> código sem uso (<code>performance.ts</code>, <code>powerBiNumber.ts</code>, os dois hooks antigos, o gráfico acumulado da Home) e funções repetidas de datas, células de planilha, paginação e <code>.env</code> dos scripts.</li>
+<li><b>Atualizado:</b> <code>conferir_pdfs.py</code> mostra etapas do funil, FIN. DOC, ranking inteiro e cursos do técnico.</li>
+<li><b>Aposentado:</b> <code>goal_daily_inbox</code> + <code>official_goal_snapshots</code>. A Home lê <code>official_funnel_snapshots</code> e a importação não grava mais ali; <code>aposentar-metas-pdf-antigas.sql</code> apaga as duas quando você quiser.</li>
+<li><b>Ficou:</b> correções únicas de 26/11/2026 dentro de <code>separacao-metas-automacao.sql</code> (sem efeito num banco novo).</li>
+<li><b>Ficou:</b> <code>app.zip</code> e <code>dist/</code> na pasta do projeto, gerados por build.</li>
+</ul>
+</div>
+</section>
+
+<script>
+{
+const N=[
+ // origens
+ {id:'s1',c:0,r:1.5,t:'E-mail do Power BI',s:'PDFs diários no Outlook',k:'pdf',b:[8]},
+ {id:'s2',c:0,r:4,t:'Excel do Power BI',s:'curva diária por modalidade',k:'xls'},
+ {id:'s3',c:0,r:5,t:'Pesos por BU',s:'admin, Gerenciar Metas',k:'oth'},
+ {id:'s4',c:0,r:6,t:'Formulário de venda',s:'todos os consultores',k:'oth'},
+ {id:'s5',c:0,r:7,t:'Planilha da concorrência',s:'admin',k:'oth'},
+ {id:'s6',c:0,r:8,t:'Planilha TD de preços',s:'admin',k:'oth'},
+ {id:'s7',c:0,r:9,t:'Data limite do período',s:'admin, tela Desempenho',k:'oth'},
+ {id:'s8',c:0,r:10,t:'Planilhas da Coordenação',s:'indicadores, classificados',k:'oth'},
+ // caminho
+ {id:'p1',c:1,r:1.5,t:'Importador diário (Python)',s:'Outlook → parse → API com token',k:'pdf',b:[9]},
+ {id:'p2',c:1,r:4,t:'Tela Importar Metas',s:'goalImport + goalImportService',k:'xls'},
+ {id:'p3',c:1,r:5,t:'Metas por peso',s:'goalWeights.ts',k:'xls'},
+ {id:'p4',c:1,r:7,t:'Comparador de Preços',s:'priceComparisonService',k:'oth'},
+ {id:'p5',c:1,r:8,t:'Consulta de Preços (admin)',s:'coursePricesService',k:'oth'},
+ {id:'p6',c:1,r:10,t:'Ferramentas Coordenação',s:'tudo no navegador',k:'oth'},
+ // banco
+ {id:'t0',c:2,r:0,t:'official_goal_snapshots',s:'legado: sem gravação desde 09/12',k:'none',b:[1]},
+ {id:'t1',c:2,r:1,t:'official_funnel_snapshots',s:'INSC · M.FIN · M.ACAD · FIN. DOC',k:'pdf'},
+ {id:'t2',c:2,r:2,t:'unit_ranking_daily',s:'nossa posição + Total (via inbox)',k:'pdf',b:[7]},
+ {id:'t3',c:2,r:3,t:'bi_report_details',s:'ranking inteiro + cursos do técnico',k:'pdf'},
+ {id:'t4',c:2,r:4,t:'goal_imports + goal_daily_data',s:'meta e realizado por dia (Excel)',k:'xls',b:[1,3]},
+ {id:'t5',c:2,r:5,t:'goals + goal_periods',s:'meta por consultor (+ metas_pesos)',k:'xls'},
+ {id:'t6',c:2,r:6,t:'sales',s:'vendas lançadas',k:'oth'},
+ {id:'t7',c:2,r:7,t:'price_imports + price_courses',s:'envios e cursos comparados',k:'oth'},
+ {id:'t8',c:2,r:8,t:'course_price_tables',s:'tabela TD em JSON + modelo do texto',k:'oth'},
+ {id:'t9',c:2,r:9,t:'academic_period_deadlines',s:'data limite de cada período',k:'oth'},
+ {id:'t10',c:2,r:10,t:'Nada é gravado',s:'imagem e .zip baixados',k:'none'},
+ // telas
+ {id:'v1',c:3,r:0.4,t:'Início (Home)',s:'quadros oficiais, meta do dia, ranking',k:'oth',b:[5,6]},
+ {id:'v2',c:3,r:1.5,t:'Desempenho',s:'funil, Meta Dia, Pacing',k:'oth',b:[2,4]},
+ {id:'v3',c:3,r:2.6,t:'Gerador Bom Dia',s:'linha M.FIN de cada BU',k:'oth'},
+ {id:'v4',c:3,r:3.8,t:'Relatório Semanal',s:'PowerPoint da reunião',k:'oth'},
+ {id:'v5',c:3,r:5,t:'Ranking · Gerenciar Metas',s:'metas por consultor',k:'oth'},
+ {id:'v6',c:3,r:6,t:'Lançar / editar venda',s:'janela do ciclo',k:'oth'},
+ {id:'v7',c:3,r:7,t:'Comparador (tela)',s:'ofensas por curso',k:'oth'},
+ {id:'v8',c:3,r:8,t:'Consulta de Preços',s:'vendedores no celular',k:'oth'},
+ {id:'v9',c:3,r:9,t:'Bot de WhatsApp',s:'/api/whatsapp na Vercel',k:'oth'}
+];
+const E=[
+ ['s1','p1','pdf'],['p1','t1','pdf'],['p1','t2','pdf'],['p1','t3','pdf'],
+ ['t1','v1','pdf'],['t1','v2','pdf'],['t1','v3','pdf'],['t1','v4','pdf'],['t2','v1','pdf'],['t3','v4','pdf'],
+ ['s2','p2','xls'],['p2','t4','xls'],['t4','v1','xls'],['t4','v2','xls'],['t4','v4','xls'],['t4','v6','xls'],['t4','p3','xls'],
+ ['s3','p3','oth'],['p3','t5','xls'],['t5','v1','xls'],['t5','v5','xls'],['t5','v4','xls'],
+ ['s4','t6','oth'],['t6','v1','oth'],['t6','v4','oth'],['t6','v5','oth'],
+ ['s5','p4','oth'],['p4','t7','oth'],['t7','v7','oth'],
+ ['s6','p5','oth'],['p5','t8','oth'],['t8','v8','oth'],['t8','v9','oth'],
+ ['s7','t9','oth'],['t9','v2','oth'],['t9','v4','oth'],
+ ['s8','p6','oth'],['p6','t10','oth']
+];
+const X=[16,296,578,914],WD=[224,236,288,270],TOP=52,STEP=62,H=46;
+const VH=TOP+10*STEP+H+14;
+const byId=Object.fromEntries(N.map(n=>[n.id,n]));
+const yOf=n=>TOP+n.r*STEP;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col={pdf:'var(--pdf)',xls:'var(--xls)',oth:'var(--oth)'};
+const svg=document.getElementById('dia');
+svg.setAttribute('viewBox',`0 0 1200 ${VH}`);
+const heads=['Origem','Caminho','Banco (Supabase)','Telas'];
+let out='<defs>'+['pdf','xls','oth'].map(k=>`<marker id="a-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${col[k]}"/></marker>`).join('')+'</defs>';
+out+=heads.map((h,i)=>`<text x="${X[i]}" y="26" style="font-size:14px;font-weight:800;fill:var(--ink)">${h}</text>`).join('');
+out+=E.map(([a,b,k],i)=>{
+ const A=byId[a],B=byId[b];
+ const ya=yOf(A)+H/2,yb=yOf(B)+H/2;
+ let d;
+ if(B.c<A.c){const x1=X[A.c],x2=X[B.c]+WD[B.c];d=`M${x1} ${ya}C${x1-30} ${ya} ${x2+30} ${yb} ${x2+2} ${yb}`;}
+ else{const x1=X[A.c]+WD[A.c],x2=X[B.c];const m=(x2-x1)*.5;d=`M${x1} ${ya}C${x1+m} ${ya} ${x2-m} ${yb} ${x2-2} ${yb}`;}
+ return `<path class="ed" data-a="${a}" data-b="${b}" d="${d}" stroke="${col[k]}" marker-end="url(#a-${k})"/>`;
+}).join('');
+out+=N.map(n=>{
+ const x=X[n.c],y=yOf(n),w=WD[n.c];
+ const dash=n.k==='none'?' stroke-dasharray="5 4"':'';
+ const bar=n.k==='none'?'':`<rect x="${x}" y="${y}" width="4" height="${H}" rx="2" style="fill:${col[n.k]};stroke:none"/>`;
+ const mono=n.c===2&&n.k!=='none'?' style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px"':'';
+ const badges=(n.b||[]).map((num,i)=>{const cx=x+w-12-i*24,cy=y;return `<circle cx="${cx}" cy="${cy}" r="10" style="fill:var(--bad);stroke:var(--bg);stroke-width:2"/><text x="${cx}" y="${cy+4}" text-anchor="middle" style="font-size:11px;font-weight:800;fill:#fff">${num}</text>`;}).join('');
+ return `<g class="nd" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}"><rect x="${x}" y="${y}" width="${w}" height="${H}" rx="7"${dash}/>${bar}<text class="t" x="${x+14}" y="${y+19}"${mono}>${esc(n.t)}</text><text class="s" x="${x+14}" y="${y+36}">${esc(n.s)}</text>${badges}</g>`;
+}).join('');
+svg.innerHTML=out;
+
+const sel=new Set();
+function paint(ids){
+ sel.clear();ids.forEach(i=>sel.add(i));
+ const on=sel.size>0;
+ svg.classList.toggle('dim',on);
+ const near=new Set();
+ svg.querySelectorAll('.ed').forEach(p=>{const hit=sel.has(p.dataset.a)||sel.has(p.dataset.b);p.classList.toggle('on',on&&hit);if(on&&hit){near.add(p.dataset.a);near.add(p.dataset.b);}});
+ svg.querySelectorAll('.nd').forEach(g=>{g.classList.toggle('on',sel.has(g.dataset.id));g.classList.toggle('near',near.has(g.dataset.id));});
+}
+let last='';
+svg.addEventListener('click',ev=>{const g=ev.target.closest('.nd');if(!g)return;const id=g.dataset.id;if(last===id){last='';paint([]);}else{last=id;paint([id]);}});
+svg.addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const g=ev.target.closest('.nd');if(!g)return;ev.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+document.getElementById('limpar').addEventListener('click',()=>{last='';paint([]);});
+
+const T=(k,txt)=>`<span class="tag ${k}">${esc(txt)}</span>`;
+const PDF=[
+ ['Funil de Captação · Presencial','"Multiple selections" no filtro; vale o nome ("Met. Pres")',T('pdf','graduacao_presencial'),'official_funnel_snapshots (INSC, M.FIN, M.ACAD)','Home, Desempenho, Bom Dia, Relatório',''],
+ ['Funil de Captação · Semipresencial','"Multiple selections"; vale o nome ("Met. Semi")',T('pdf','graduacao_semipresencial'),'a mesma','as mesmas',''],
+ ['Funil de Captação · Ao Vivo','"Multiple selections"; vale o nome ("Met. Ao Vivo")',T('pdf','graduacao_aovivo'),'a mesma','as mesmas',''],
+ ['Funil de Captação · BU Digital','filtro DIGITAL',T('pdf','graduacao_ead')+' = BU Digital inteira (EAD + Flex)','a mesma','as mesmas; Bom Dia e Relatório usam como BU Digital',''],
+ ['Funil de Captação · Cursos Técnicos','texto "Cursos Técnicos" no PDF',T('pdf','tecnico_presencial'),'a mesma, + FIN. DOC e a tabela por curso em bi_report_details (tecnico_cursos)','Home, Desempenho, Relatório',''],
+ ['Ranking Unidades · BU Presencial e BU Digital','1ª linha "Ranking Unidades"; filtro da BU',T('pdf','bu_presencial')+' '+T('pdf','bu_digital'),'unit_ranking_daily (linha R9 - TAQUARA + Total) e bi_report_details (tabela inteira)','Home (card de ranking), Relatório',''],
+ ['Funil Sava · BU PRES','filtro PRESENCIAL (a BU inteira)','ignorado','nada (a soma da BU é feita no site)','—','ign'],
+ ['Curva Funil','1ª linha "Curva Funil"','ignorado','nada (só gráfico)','—','ign']
+];
+document.getElementById('tpdf').innerHTML=PDF.map(r=>`<tr class="${r[5]}"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${r[2]}</td><td><span class="mono">${esc(r[3])}</span></td><td>${esc(r[4])}</td></tr>`).join('');
+
+const MAN=[
+ ['Admin → Importar Metas','Excel/CSV do Power BI por modalidade (filtro na célula A1): graduação, pós e técnico',T('xls','admin'),'goal_imports + goal_daily_data (meta, AA e realizado de cada dia)','Home (meta do dia e por modalidade), Desempenho (Meta Dia do M.FIN), lançar/editar venda (ciclo), Metas por peso, Relatório (curva)'],
+ ['Gerenciar Metas → Pesos por BU','% de cada consultor por BU',T('xls','admin'),'metas_pesos → goals + goal_periods (lê a meta de goal_daily_data)','Ranking, Gerenciar Metas, Home (meta semanal sem Excel), Relatório (rank de boletos)'],
+ ['Lançar venda','formulário completo',T('oth','todos'),'sales','Vendas, Fechamento Diário, Ranking, Home, Relatório (boletos)'],
+ ['Comparador de Preços','planilha da Análise da Concorrência',T('oth','admin'),'price_imports + price_courses + price_settings','Comparador'],
+ ['Consulta de Preços → Tabela e texto','planilha TD (lida no navegador)',T('oth','admin'),'course_price_tables (JSON) + course_price_settings','Consulta de Preços e bot de WhatsApp (bot_course_price_data)'],
+ ['Desempenho','data limite do período',T('oth','admin'),'academic_period_deadlines','Desempenho e Relatório (a Home não usa: ver ponto 5)'],
+ ['Ferramentas → Coordenação','planilha de indicadores; Classificados + Trancados',T('oth','qualquer'),'nada','imagem e .zip baixados na hora']
+];
+document.getElementById('tman').innerHTML=MAN.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${r[2]}</td><td><span class="mono">${esc(r[3])}</span></td><td>${esc(r[4])}</td></tr>`).join('');
+
+const ISS=[
+ {n:1,sev:'feito',t:'O mesmo M.FIN em três tabelas',p:'Do mesmo PDF saem duas gravações: official_goal_snapshots (só a Home lê) e official_funnel_snapshots (Desempenho, Bom Dia, Relatório). Se a 2ª falhar, vira só um aviso e as telas passam a discordar. O Excel ainda traz um 3º realizado em goal_daily_data.',f:'Resolvido: a Home lê o M.FIN de official_funnel_snapshots e a importação grava só ali (se falhar, o PDF vai para erros). O realizado do Excel em goal_daily_data continua, como fonte separada da meta do dia.',ids:['t0','t1','t4','v1','v2']},
+ {n:2,sev:'feito',t:'graduacao_ead quer dizer duas coisas',p:'No PDF, o funil Digital é a BU inteira (EAD + Flex) e é gravado como graduacao_ead. No Excel, graduacao_ead é só o EAD e o Flex é graduacao_dlex. No Desempenho, a linha BU Digital compara o Atual do PDF (com Flex) com a Meta Dia do Excel (sem Flex).',f:'Resolvido: a Meta Dia da BU Digital no Desempenho soma graduacao_ead + graduacao_dlex do Excel (há teste). O quadro Digital da Home lê só graduacao_ead, a BU inteira do PDF.',ids:['t1','t4','v2']},
+ {n:3,sev:'feito',t:'Restos do gatilho antigo nas metas do Excel',p:'Antes de separacao-metas-automacao.sql, o gatilho gravava a diferença diária dos PDFs dentro de goal_daily_data e criava a importação "automacao-funil-captacao" quando não havia Excel. O conserto só restaurou 26/11. O que sobrou entra na meta do dia, nas metas por peso e na curva do Relatório.',f:'Conferido: as 2 importações criadas pelo gatilho (técnico e semi, 2027.1) estão como replaced, nenhuma tela lê, e nenhum dia do Excel parece sobrescrito. Resolvido: supabase/limpeza-legado-automacao.sql apaga as 2, e automacao-funil-captacao.sql não reinstala mais o gatilho antigo.',ids:['t4','t5','p3','v1','v4','v6']},
+ {n:4,sev:'feito',t:'Desempenho vai perder os dias mais recentes',p:'A tela pede official_funnel_snapshots inteira com limit(10000), do mais antigo para o mais novo, mas a API do Supabase entrega no máximo 1000 linhas. Hoje são 136 linhas (24/11 a 09/12): no ritmo atual o limite chega em cerca de 3 meses, e aí os últimos dias somem da tela sem erro.',f:'Resolvido: a tela lê em páginas de 1000 (supabasePages.ts), como o Relatório Semanal.',ids:['t1','v2']},
+ {n:5,sev:'feito',t:'Prazo do ciclo fixo no código da Home',p:'Os quadros oficiais calculam o ritmo até 19/12/2026, escrito em OfficialGoalsPanel.tsx. Desempenho e Relatório usam a data limite cadastrada em academic_period_deadlines. Depois de 19/12 a Home mostra 0 dias restantes.',f:'Resolvido: a Home lê a data limite de academic_period_deadlines (a mesma do Desempenho). Período sem data mostra "sem data limite" no Ritmo nec.',ids:['v1','t9','t0']},
+ {n:6,sev:'feito',t:'Nomes trocados no código',p:'useOfficialGoals lê o Excel manual; useAutomatedOfficialGoals lê os PDFs. "Oficial" nomeia as duas fontes, e foi assim que a Home ficou com duas metas de origens diferentes na mesma tela.',f:'Resolvido: agora useExcelGoals (Excel) e usePdfGoals (PDFs).',ids:['v1','t0','t4']},
+ {n:7,sev:'feito',t:'Ranking sem período na chave',p:'unit_ranking_daily guarda uma linha por dia e BU. Se chegarem rankings de dois períodos no mesmo dia, o último sobrescreve o outro. bi_report_details já separa por período.',f:'Resolvido: a chave de unit_ranking_daily passou a ser (dia, BU, período). Na virada de ciclo o card da Home mostra os dois períodos da BU. Precisa rodar automacao-ranking-unidades.sql de novo.',ids:['t2','v1']},
+ {n:8,sev:'feito',t:'O funil da BU PRES é barrado pelo assunto do e-mail',p:'O PDF da BU Presencial inteira era lido como se fosse o Presencial. Ele só era ignorado porque o assunto começa com "Funil Sava - BU PRES". Se o assunto mudar, a soma da BU entra como graduacao_presencial e sobrescreve o Presencial do dia.',f:'Resolvido e corrigido o entendimento: nos PDFs reais, Pres, Semi e Ao Vivo vêm com "Multiple selections" (vale o nome), e só a BU Presencial inteira vem com o filtro PRESENCIAL. A importação ignora o funil com filtro PRESENCIAL pelo conteúdo, qualquer que seja o assunto.',ids:['s1','p1','t0','t1']},
+ {n:9,sev:'feito',t:'A data gravada não é a data dos números',p:'reference_date é o dia da importação; os números vão até o dia anterior. Isso é igual em todas as tabelas e o Relatório já trata, mas qualquer tela que mostre "dados de 09/12" está falando de 08/12.',f:'Resolvido: Home, card de ranking, Desempenho e Bom Dia mostram "dados até" a véspera da importação (numbersDate em dates.ts); a data da importação fica no "importado em".',ids:['p1','v1','v2','v3']}
+];
+const SEV={alta:'Alta',media:'Média',baixa:'Baixa',feito:'Resolvido'};
+const box=document.getElementById('iss');
+box.innerHTML=ISS.map(i=>`<button class="is" type="button" data-i="${i.n}"><h3><span class="n">${i.n}</span><span>${esc(i.t)}</span></h3><p>${esc(i.p)}</p><p class="mute">${esc(i.f)}</p><span class="sev ${i.sev}">${i.sev==='feito'?'':'Prioridade '}${SEV[i.sev]}</span></button>`).join('');
+box.addEventListener('click',ev=>{const b=ev.target.closest('.is');if(!b)return;const it=ISS.find(x=>x.n===+b.dataset.i);last='';paint(it.ids);document.getElementById('organograma').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
+
+document.getElementById('copiar').addEventListener('click',async ev=>{
+ const b=ev.currentTarget;
+ try{await navigator.clipboard.writeText(document.getElementById('sqltxt').textContent);b.textContent='Copiado';}catch(e){b.textContent='Selecione e copie';}
+ setTimeout(()=>{b.textContent='Copiar SQL';},2000);
+});
+}
+</script>
+</body>
+</html>

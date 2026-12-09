@@ -76,7 +76,7 @@ export interface Task {
   bucket: string; // ex: 'Financeiro', 'Operacional', 'Tecnologia', 'Marketing', 'Estratégico'
   startDate?: string; // YYYY-MM-DD
   endDate?: string; // YYYY-MM-DD
-  scheduledDate?: string | null; // YYYY-MM-DD for assigned day, or null for unscheduled
+  scheduledDate?: string | null; // aaaa-mm-dd do dia marcado, ou null se está na fila sem data
   recurrenceSeriesId?: string; // Identificador estável da série de recorrência
   status: TaskStatus;
   comments: TaskComment[];

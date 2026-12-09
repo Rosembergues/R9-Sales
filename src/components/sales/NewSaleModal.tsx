@@ -14,7 +14,7 @@ import {
   ParcelaLeveOption,
   Profile
 } from '../../types';
-import { useOfficialGoals } from '../../hooks/useOfficialGoals';
+import { useExcelGoals } from '../../hooks/useExcelGoals';
 import { buildCycleWindows, getSaleBusinessUnit, saleGoalGroup, suggestSaleCycle } from '../../lib/saleCycle';
 import {
   describeSale,
@@ -89,7 +89,7 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
 
   // Ciclo acadêmico: definido automaticamente pela modalidade e data. Para uma mesma
   // modalidade nunca há dois ciclos vendendo no mesmo dia, então não há o que escolher.
-  const official = useOfficialGoals();
+  const official = useExcelGoals();
   const cycleWindows = useMemo(() => buildCycleWindows(official.points), [official.points]);
   const effectiveCycle = useMemo(
     () => (mainProduct && modality ? suggestSaleCycle(saleGoalGroup(mainProduct, modality), saleDateIso, cycleWindows) : null),

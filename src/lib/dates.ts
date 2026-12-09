@@ -49,9 +49,22 @@ export const excelSerialToIso = (serial: number): string | null => {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 };
 
+/** aaaa-mm-dd → instante UTC da meia-noite (só para contar dias, sem fuso no meio). */
+const isoToUtc = (iso: string): number => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+
+/** Dias corridos de `from` até `to` (aaaa-mm-dd); negativo se `to` vem antes. */
+export const daysBetween = (from: string, to: string): number => Math.round((isoToUtc(to) - isoToUtc(from)) / MS_PER_DAY);
+
 /** Soma dias a uma data aaaa-mm-dd. */
 export const addDaysIso = (iso: string, days: number): string => {
   const d = parseLocalIso(iso);
   d.setDate(d.getDate() + days);
   return toLocalIso(d);
 };
+
+/**
+ * Dia até o qual vão os números de uma importação do Power BI. A importação
+ * grava reference_date = dia em que rodou (D), e os PDFs trazem os números
+ * fechados até a véspera (D-1).
+ */
+export const numbersDate = (referenceDate: string): string => addDaysIso(referenceDate, -1);

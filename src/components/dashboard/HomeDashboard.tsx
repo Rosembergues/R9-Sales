@@ -15,9 +15,10 @@ import { Sale, Goal } from '../../types';
 import { getSaleDateBr, getTodayBrDate, getRealSaleDate } from '../../lib/salesMapper';
 import { supabase } from '../../lib/supabase';
 import { LocalSyncEngine } from '../../lib/localCache';
-import { useOfficialGoals } from '../../hooks/useOfficialGoals';
-import { useAutomatedOfficialGoals } from '../../hooks/useAutomatedOfficialGoals';
+import { useExcelGoals } from '../../hooks/useExcelGoals';
+import { usePdfGoals } from '../../hooks/usePdfGoals';
 import { useUnitRanking } from '../../hooks/useUnitRanking';
+import { usePeriodDeadlines } from '../../hooks/usePeriodDeadlines';
 import { computeCycleProgress, sumTarget } from '../../lib/goalProgress';
 import { saleGoalGroup } from '../../lib/saleCycle';
 import { OfficialGoalsPanel } from './OfficialGoalsPanel';
@@ -73,14 +74,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const yesterdayKey = dateKey(new Date(now.getTime() - 86400000));
 
   // Os quadros oficiais da Home vêm dos PDFs da automação; o restante continua vindo da importação manual.
-  const official = useAutomatedOfficialGoals();
-  const importedGoals = useOfficialGoals();
+  const official = usePdfGoals();
+  const importedGoals = useExcelGoals();
   const dataDate = useMemo(
     () => official.points.reduce((latest, point) => point.date <= todayKey && point.date > latest ? point.date : latest, '') || yesterdayKey,
     [official.points, todayKey, yesterdayKey],
   );
   const cycles = useMemo(() => computeCycleProgress(official.points, dataDate), [official.points, dataDate]);
   const unitRanking = useUnitRanking();
+  const { deadlines } = usePeriodDeadlines();
 
   // Metas manuais (Configuração de Metas). Só usadas quando não há metas importadas.
   const [manualWeeklyTarget, setManualWeeklyTarget] = useState(0);
@@ -288,6 +290,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       <OfficialGoalsPanel
         cycles={cycles}
         dataDate={dataDate}
+        deadlines={deadlines}
         lastImportAt={official.lastImportAt}
         loading={official.loading}
         error={official.error}

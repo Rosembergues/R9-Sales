@@ -1,6 +1,16 @@
--- Separa os PDFs da automação local das importações manuais em goal_daily_data.
--- Pode ser executado mais de uma vez. Preserva histórico e restaura em goal_daily_data
--- as linhas de 26/11/2026 com os valores dos arquivos Excel manuais enviados.
+-- =====================================================================
+-- R9 Hub · Quadros oficiais da Home a partir dos PDFs (official_goal_snapshots)
+--
+-- Cria official_goal_snapshots e o gatilho que copia para lá cada linha da
+-- caixa de entrada goal_daily_inbox (automacao-funil-captacao.sql). Os PDFs
+-- nunca escrevem nas metas do Excel (goal_daily_data).
+--
+-- Também traz correções únicas de 26/11/2026 (metas finais dos primeiros PDFs
+-- e cinco dias do Excel que um gatilho antigo tinha sobrescrito). Num banco
+-- novo elas não encontram linhas e não fazem nada.
+--
+-- Rodar no Supabase: SQL Editor → colar tudo → Run. Pode rodar mais de uma vez.
+-- =====================================================================
 
 alter table public.goal_daily_inbox add column if not exists cycle_target numeric;
 
@@ -98,35 +108,6 @@ create trigger ingest_goal_daily_from_inbox
   before insert on public.goal_daily_inbox
   for each row execute function public.ingest_goal_daily_from_inbox();
 revoke execute on function public.ingest_goal_daily_from_inbox() from public, anon, authenticated;
-
--- Inclui o novo campo no caminho restrito por token usado pelo importador local.
-create or replace function public.ingest_funil_captacao(p_token text, p_row jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  r public.goal_daily_inbox;
-begin
-  if not public.ingest_token_ok(p_token) then
-    raise exception 'token de importação inválido ou revogado' using errcode = '28000';
-  end if;
-
-  insert into public.goal_daily_inbox (
-    source, academic_period, product, goal_group, reference_date,
-    aa_to_date, target_to_date, actual_to_date, cycle_target
-  )
-  select coalesce(x.source, 'python_local'), x.academic_period, x.product, x.goal_group,
-         x.reference_date, x.aa_to_date, x.target_to_date, x.actual_to_date, x.cycle_target
-  from jsonb_populate_record(null::public.goal_daily_inbox, p_row) as x
-  returning * into r;
-
-  return jsonb_build_object('id', r.id, 'processed', r.processed, 'process_error', r.process_error);
-end;
-$$;
-revoke execute on function public.ingest_funil_captacao(text, jsonb) from public, authenticated;
-grant execute on function public.ingest_funil_captacao(text, jsonb) to anon;
 
 -- Corrige os cinco registros Excel de 26/11 que o trigger anterior sobrescreveu.
 update public.goal_daily_data d set aa = 1, target = 2.34313855510611, actual = null

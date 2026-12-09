@@ -1,28 +1,26 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2, Database, Flag, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   CycleProgress,
-  CumulativePoint,
   ProgressTotals,
   addTotals,
-  daysBetween,
   emptyTotals,
   pct,
 } from '../../lib/goalProgress';
+import { daysBetween, numbersDate } from '../../lib/dates';
 
 const fmt = (v: number, digits = 0) => v.toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 const fmtSmart = (v: number) => fmt(v, Math.abs(v) < 10 ? 1 : 0);
 const fmtPct = (v: number | null) => (v === null ? '—' : `${fmt(v)}%`);
 const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-// shortcut: prazo temporário comum até 19/12/2026, atualizar quando os PDFs informarem o fim de cada ciclo.
-const TEMPORARY_CYCLE_DEADLINE = '2026-12-19';
 
 /** Quadros do topo da Home: um por metodologia da BU Presencial e um para a BU Digital. */
 const METHOD_TILES: { key: string; label: string; detail?: string; groups: string[] }[] = [
   { key: 'presencial', label: 'Presencial', groups: ['graduacao_presencial'] },
   { key: 'semi', label: 'Semipresencial', groups: ['graduacao_semipresencial'] },
   { key: 'aovivo', label: 'Ao Vivo', groups: ['graduacao_aovivo'] },
-  { key: 'digital', label: 'Digital', detail: 'EAD + Flex', groups: ['graduacao_ead', 'graduacao_dlex'] },
+  // O PDF da BU Digital já vem inteiro (EAD + Flex) e é gravado como graduacao_ead.
+  { key: 'digital', label: 'Digital', detail: 'EAD + Flex', groups: ['graduacao_ead'] },
 ];
 
 type Status = 'good' | 'warning' | 'critical' | 'none';
@@ -62,12 +60,14 @@ export const VsAA: React.FC<{ actual: number; aa: number }> = ({ actual, aa }) =
 interface Props {
   cycles: CycleProgress[];
   dataDate: string;
+  /** Data limite de cada período (academic_period_deadlines, cadastrada no Desempenho). */
+  deadlines: Record<string, string>;
   lastImportAt: string | null;
   loading: boolean;
   error: string | null;
 }
 
-export const OfficialGoalsPanel: React.FC<Props> = ({ cycles, dataDate, lastImportAt, loading, error }) => {
+export const OfficialGoalsPanel: React.FC<Props> = ({ cycles, dataDate, deadlines, lastImportAt, loading, error }) => {
   const active = useMemo(() => {
     const a = cycles.filter(c => c.isActive);
     return a.length ? a : cycles.slice(-1);
@@ -75,12 +75,18 @@ export const OfficialGoalsPanel: React.FC<Props> = ({ cycles, dataDate, lastImpo
 
   const methodTiles = useMemo(() => {
     return METHOD_TILES.map(tile => {
-      const periods = active.filter(c => tile.groups.some(g => c.byGroup[g])).map(c => c.period);
+      const tileCycles = active.filter(c => tile.groups.some(g => c.byGroup[g]));
+      const periods = tileCycles.map(c => c.period);
+      // Data limite cadastrada no Desempenho (a mais distante, se o quadro somar dois períodos).
+      const deadline = tileCycles.reduce((d, c) => {
+        const end = deadlines[c.period] ?? '';
+        return end > d ? end : d;
+      }, '');
       const totals = active.reduce(
         (acc, c) => tile.groups.reduce((a, g) => (c.byGroup[g] ? addTotals(a, c.byGroup[g]) : a), acc),
         emptyTotals(),
       );
-      const remainingDays = Math.max(0, daysBetween(dataDate, TEMPORARY_CYCLE_DEADLINE));
+      const remainingDays = deadline ? Math.max(0, daysBetween(dataDate, deadline)) : 0;
       const gap = Math.max(0, totals.metaCycle - totals.actual);
       return {
         ...tile,
@@ -88,10 +94,11 @@ export const OfficialGoalsPanel: React.FC<Props> = ({ cycles, dataDate, lastImpo
         totals,
         gap,
         remainingDays,
+        hasDeadline: deadline !== '',
         requiredPerDay: remainingDays > 0 ? gap / remainingDays : null,
       };
     });
-  }, [active, dataDate]);
+  }, [active, dataDate, deadlines]);
 
   if (loading) {
     return <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm text-xs text-slate-400">Carregando metas oficiais…</div>;
@@ -118,7 +125,7 @@ export const OfficialGoalsPanel: React.FC<Props> = ({ cycles, dataDate, lastImpo
         </div>
         <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-500">
           <Database className="w-3.5 h-3.5" />
-          Dados até <b className="text-slate-700">{fmtDate(dataDate)}</b>
+          Dados até <b className="text-slate-700">{fmtDate(numbersDate(dataDate))}</b>
           {lastImportAt && <> · importado em {new Date(lastImportAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</>}
         </div>
       </div>
@@ -140,6 +147,7 @@ interface MethodTileData {
   totals: ProgressTotals;
   gap: number;
   remainingDays: number;
+  hasDeadline: boolean;
   requiredPerDay: number | null;
 }
 
@@ -169,7 +177,7 @@ const MethodTile: React.FC<{ tile: MethodTileData; dataDate: string }> = ({ tile
           <div className="flex items-end justify-between gap-2">
             <div>
               <div className="text-3xl font-black tracking-tight text-slate-950 font-['Space_Grotesk'] leading-none">{fmt(t.actual)}</div>
-              <div className="text-[11px] text-slate-400 mt-1">de {fmtSmart(t.metaToDate)} previstos até {fmtDate(dataDate)}</div>
+              <div className="text-[11px] text-slate-400 mt-1">de {fmtSmart(t.metaToDate)} previstos até {fmtDate(numbersDate(dataDate))}</div>
             </div>
             <div className="text-right">
               <div className="text-xl font-black text-slate-950 font-['Space_Grotesk'] leading-none">{fmtPct(att)}</div>
@@ -191,7 +199,11 @@ const MethodTile: React.FC<{ tile: MethodTileData; dataDate: string }> = ({ tile
             <div>
               <div className="text-slate-400">Ritmo nec.</div>
               <div className="mt-0.5 font-bold text-slate-800">
-                {tile.requiredPerDay !== null ? `${fmtSmart(tile.requiredPerDay)}/dia` : '—'}
+                {tile.requiredPerDay !== null
+                  ? `${fmtSmart(tile.requiredPerDay)}/dia`
+                  : tile.hasDeadline
+                    ? '—'
+                    : <span className="font-medium text-slate-400" title="Cadastre a data limite do período na página de Desempenho">sem data limite</span>}
               </div>
             </div>
           </div>
@@ -200,99 +212,3 @@ const MethodTile: React.FC<{ tile: MethodTileData; dataDate: string }> = ({ tile
     </div>
   );
 };
-
-/** Linhas acumuladas: Realizado (sólida), Meta (tracejada), Ano anterior (pontilhada). Um eixo só. */
-const SERIES = [
-  { key: 'actual' as const, label: 'Realizado', color: '#2563eb', dash: '' },
-  { key: 'meta' as const, label: 'Meta', color: '#1e293b', dash: '6 4' },
-  { key: 'aa' as const, label: 'Ano anterior', color: '#94a3b8', dash: '2 3' },
-];
-
-export const CumulativeChart: React.FC<{ data: CumulativePoint[] }> = ({ data }) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(480);
-  const [hover, setHover] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!ref.current) return;
-    const ro = new ResizeObserver(entries => setWidth(Math.max(240, entries[0].contentRect.width)));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, []);
-
-  if (data.length < 2) return null;
-
-  const H = 160;
-  const pad = { l: 34, r: 8, t: 8, b: 20 };
-  const max = Math.max(1, ...data.map(d => Math.max(d.meta, d.aa, d.actual ?? 0)));
-  const x = (i: number) => pad.l + (i / (data.length - 1)) * (width - pad.l - pad.r);
-  const y = (v: number) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
-  const path = (key: 'actual' | 'meta' | 'aa') => {
-    let d = '';
-    data.forEach((p, i) => {
-      const v = p[key];
-      if (v === null) return;
-      d += `${d ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-    });
-    return d;
-  };
-  const ticks = [0, max / 2, max];
-  const lastActual = data.reduce((idx, p, i) => (p.actual !== null ? i : idx), -1);
-  const h = hover !== null ? data[hover] : null;
-
-  return (
-    <div className="mt-4">
-      <div className="flex flex-wrap gap-3 text-[10px] text-slate-500 mb-1">
-        {SERIES.map(s => (
-          <span key={s.key} className="inline-flex items-center gap-1">
-            <svg width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" stroke={s.color} strokeWidth="2" strokeDasharray={s.dash} /></svg>
-            {s.label} acumulado
-          </span>
-        ))}
-      </div>
-      <div ref={ref} className="relative w-full">
-        <svg
-          width={width}
-          height={H}
-          className="block"
-          onMouseLeave={() => setHover(null)}
-          onMouseMove={e => {
-            const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-            const rel = (e.clientX - rect.left - pad.l) / (width - pad.l - pad.r);
-            setHover(Math.max(0, Math.min(data.length - 1, Math.round(rel * (data.length - 1)))));
-          }}
-        >
-          {ticks.map(tv => (
-            <g key={tv}>
-              <line x1={pad.l} x2={width - pad.r} y1={y(tv)} y2={y(tv)} stroke="#e2e8f0" strokeWidth="1" />
-              <text x={pad.l - 4} y={y(tv) + 3} textAnchor="end" fontSize="9" fill="#94a3b8">{fmt(tv)}</text>
-            </g>
-          ))}
-          <text x={pad.l} y={H - 4} fontSize="9" fill="#94a3b8">{fmtDate(data[0].date)}</text>
-          <text x={width - pad.r} y={H - 4} fontSize="9" fill="#94a3b8" textAnchor="end">{fmtDate(data[data.length - 1].date)}</text>
-          {[...SERIES].reverse().map(s => (
-            <path key={s.key} d={path(s.key)} fill="none" stroke={s.color} strokeWidth="2" strokeDasharray={s.dash} strokeLinejoin="round" strokeLinecap="round" />
-          ))}
-          {lastActual >= 0 && (
-            <circle cx={x(lastActual)} cy={y(data[lastActual].actual ?? 0)} r="4" fill="#2563eb" stroke="#fff" strokeWidth="2" />
-          )}
-          {hover !== null && (
-            <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} stroke="#64748b" strokeWidth="1" />
-          )}
-        </svg>
-        {h && hover !== null && (
-          <div
-            className="pointer-events-none absolute top-1 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-[11px] shadow-md"
-            style={{ left: Math.min(Math.max(0, x(hover) + 8), width - 150) }}
-          >
-            <div className="font-bold text-slate-800">{fmtDate(h.date)}</div>
-            <div className="text-slate-600">Realizado: <b>{h.actual === null ? '—' : fmt(h.actual)}</b></div>
-            <div className="text-slate-600">Meta: <b>{fmtSmart(h.meta)}</b></div>
-            <div className="text-slate-600">Ano anterior: <b>{fmt(h.aa)}</b></div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
