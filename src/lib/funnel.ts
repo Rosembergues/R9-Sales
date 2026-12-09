@@ -3,10 +3,13 @@
 // Os snapshots (official_funnel_snapshots) são o ACUMULADO do ciclo na data do
 // relatório. Daqui saem:
 //   - Últ. 7 dias: atual de hoje − atual de 7 dias atrás (o que entrou na semana);
-//   - Meta Dia: quanto falta para a meta de fechamento ÷ dias até a data limite
-//     (mesma conta do "Ritmo nec." da home);
-//   - Pacing: ritmo real por dia (média dos últimos 7 dias), para comparar
-//     com a Meta Dia.
+//   - Meta Dia: a meta planejada para o dia. Mat Fin usa a mesma fonte da
+//     "Meta do dia" da home (metas diárias importadas do Excel); Inscritos e
+//     Mat Acad, que não estão no Excel, usam o quanto a meta acumulada do
+//     Power BI subiu desde o relatório anterior;
+//   - Pacing: ritmo necessário por dia até a data limite (o que falta para a
+//     meta de fechamento ÷ dias restantes, igual ao "Ritmo nec." da home);
+//   - Ritmo real: média por dia dos últimos 7 dias (compara com o Pacing).
 import { addDaysIso } from './dates';
 
 export type FunnelStage = 'insc' | 'mfin' | 'macad';
@@ -57,10 +60,22 @@ export interface StageRow {
   baseDate: string | null;
   aaFinal: number | null;
   metaFinal: number | null;
-  /** Necessário por dia até a data limite (0 se a meta já foi batida). */
+  /** Meta planejada para o dia. */
   metaDia: number | null;
-  /** Ritmo real por dia nos últimos 7 dias. */
+  /** De onde veio a Meta Dia. */
+  metaDiaSource: 'excel' | 'powerbi' | null;
+  /** Necessário por dia até a data limite (0 se a meta já foi batida). */
   pacing: number | null;
+  /** Feito por dia, em média, nos últimos 7 dias. */
+  realPerDay: number | null;
+}
+
+/** Meta diária importada (Excel), no formato de useOfficialGoals. */
+export interface DailyTargetPoint {
+  period: string;
+  group: string;
+  date: string;
+  target: number | null;
 }
 
 export interface UnitView {
@@ -97,7 +112,13 @@ export function latestPeriod(snaps: FunnelSnapshot[], groups: string[], upTo: st
  * Monta a visão de uma unidade (modalidade ou BU) na data `upTo` (ou na última
  * anterior a ela com dado). `deadlines` = data limite por período.
  */
-export function buildUnitView(snaps: FunnelSnapshot[], unit: FunnelUnit, upTo: string, deadlines: Record<string, string>): UnitView {
+export function buildUnitView(
+  snaps: FunnelSnapshot[],
+  unit: FunnelUnit,
+  upTo: string,
+  deadlines: Record<string, string>,
+  dailyTargets: DailyTargetPoint[] = [],
+): UnitView {
   const period = latestPeriod(snaps, unit.groups, upTo);
   const mine = snaps.filter(s => s.academic_period === period && unit.groups.includes(s.goal_group) && s.reference_date <= upTo);
   const date = mine.reduce<string | null>((d, s) => (!d || s.reference_date > d ? s.reference_date : d), null);
@@ -129,14 +150,49 @@ export function buildUnitView(snaps: FunnelSnapshot[], unit: FunnelUnit, upTo: s
     const aaFinal = sumOrNull(now.map(s => s.aa_final));
     const metaFinal = sumOrNull(now.map(s => s.meta_final));
 
-    let metaDia: number | null = null;
+    let pacing: number | null = null;
     if (metaFinal !== null && remainingDays !== null) {
       const falta = Math.max(0, metaFinal - atual);
-      metaDia = remainingDays > 0 ? falta / remainingDays : falta > 0 ? null : 0;
+      pacing = remainingDays > 0 ? falta / remainingDays : falta > 0 ? null : 0;
     }
-    const pacing = last7 !== null && baseDate ? last7 / Math.max(1, daysBetween(baseDate, date)) : null;
+    const realPerDay = last7 !== null && baseDate ? last7 / Math.max(1, daysBetween(baseDate, date)) : null;
 
-    rows.push({ stage: key, label, aa, meta, atual, last7, baseDate, aaFinal, metaFinal, metaDia, pacing });
+    let metaDia: number | null = null;
+    let metaDiaSource: StageRow['metaDiaSource'] = null;
+    const excel = key === 'mfin' ? excelTargetFor(dailyTargets, unit.groups, period, date) : null;
+    if (excel !== null) {
+      metaDia = excel;
+      metaDiaSource = 'excel';
+    } else {
+      // Subida da meta acumulada desde o relatório anterior, por dia.
+      const prev = unit.groups.map(g =>
+        mine
+          .filter(s => s.goal_group === g && s.stage === key && s.reference_date < date)
+          .reduce<FunnelSnapshot | null>((b, s) => (!b || s.reference_date > b.reference_date ? s : b), null));
+      const prevOfPresent = prev.filter((_, i) => presentGroups.includes(unit.groups[i]));
+      if (prevOfPresent.every(s => s !== null)) {
+        metaDia = now.reduce((t, s, i) => {
+          const p = prevOfPresent[i]!;
+          return t + (n(s.meta) - n(p.meta)) / Math.max(1, daysBetween(p.reference_date, date));
+        }, 0);
+        metaDia = Math.max(0, metaDia);
+        metaDiaSource = 'powerbi';
+      }
+    }
+
+    rows.push({ stage: key, label, aa, meta, atual, last7, baseDate, aaFinal, metaFinal, metaDia, metaDiaSource, pacing, realPerDay });
   }
   return { unit, period, date, remainingDays, rows };
+}
+
+/**
+ * Meta do dia no Excel importado (mesma fonte da "Meta do dia" da home), somada
+ * nas modalidades da unidade. Prefere o período mostrado; se ele não tiver meta
+ * no Excel, usa qualquer período. null quando o Excel não tem meta nesse dia.
+ */
+function excelTargetFor(points: DailyTargetPoint[], groups: string[], period: string | null, date: string): number | null {
+  const ofDay = points.filter(p => p.date === date && groups.includes(p.group) && p.target !== null);
+  const samePeriod = ofDay.filter(p => p.period === period);
+  const use = samePeriod.length ? samePeriod : ofDay;
+  return use.length ? use.reduce((t, p) => t + Number(p.target), 0) : null;
 }

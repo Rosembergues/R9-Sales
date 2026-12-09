@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, CalendarClock, Database, Pencil, Save, ShoppingCart, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useOfficialGoals } from '../../hooks/useOfficialGoals';
 import { supabase } from '../../lib/supabase';
 import { errorText } from '../../lib/errors';
 import { isoToBr, todayLocalIso } from '../../lib/dates';
@@ -20,6 +21,8 @@ interface Props {
 export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
   const { currentUser } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
+  // Mesma fonte da "Meta do dia" da home (metas diárias importadas do Excel).
+  const official = useOfficialGoals();
 
   const [snaps, setSnaps] = useState<FunnelSnapshot[]>([]);
   const [deadlines, setDeadlines] = useState<Record<string, string>>({});
@@ -62,7 +65,10 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
 
   const lastDate = useMemo(() => snaps.reduce((m, s) => (s.reference_date > m ? s.reference_date : m), ''), [snaps]);
   const upTo = baseDate || lastDate || todayLocalIso();
-  const views = useMemo(() => FUNNEL_UNITS.map(u => buildUnitView(snaps, u, upTo, deadlines)), [snaps, upTo, deadlines]);
+  const views = useMemo(
+    () => FUNNEL_UNITS.map(u => buildUnitView(snaps, u, upTo, deadlines, official.points)),
+    [snaps, upTo, deadlines, official.points],
+  );
   const periods = useMemo(() => [...new Set(views.map(v => v.period).filter((p): p is string => !!p))].sort(), [views]);
   const missingDeadline = periods.filter(p => !deadlines[p]);
 
@@ -129,8 +135,8 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
           {views.filter(v => v.rows.length).map(v => <UnitCard key={v.unit.key} view={v} />)}
           <p className="text-[11px] text-slate-400 leading-relaxed">
             <b>AA / Meta / Atual</b>: acumulado do ciclo até a data do relatório. <b>Últ. 7 dias</b>: quanto entrou desde o relatório de 7 dias atrás.
-            {' '}<b>Meta Dia</b>: o que falta para a meta de fechamento dividido pelos dias até a data limite.
-            {' '}<b>Pacing</b>: o que estamos fazendo por dia (média dos últimos 7 dias) — verde quando acompanha a Meta Dia, vermelho quando está abaixo.
+            {' '}<b>Meta Dia</b>: meta planejada para o dia — Mat Fin igual à da home (metas importadas); Inscritos e Mat Acad pela subida da meta do Power BI.
+            {' '}<b>Pacing</b>: quanto precisamos fazer por dia até a data limite (o que falta ÷ dias restantes) — verde quando o ritmo dos últimos 7 dias acompanha, vermelho quando está abaixo.
             {' '}BU Presencial = Presencial + Semipresencial + Ao Vivo.
           </p>
         </>
@@ -175,8 +181,11 @@ const UnitCard: React.FC<{ view: UnitView }> = ({ view }) => {
 
 const StageTr: React.FC<{ r: StageRow }> = ({ r }) => {
   const ating = pct(r.atual, r.meta);
-  // Pacing (real/dia) contra a Meta Dia: verde se acompanha, amarelo perto, vermelho abaixo.
-  const paceStatus = r.pacing === null || r.metaDia === null ? null : r.metaDia === 0 ? 'good' : statusOf((r.pacing / r.metaDia) * 100);
+  // Pacing (necessário/dia) contra o ritmo real dos últimos 7 dias: verde se acompanha, amarelo perto, vermelho abaixo.
+  const paceStatus = r.pacing === null || r.realPerDay === null ? null : r.pacing === 0 ? 'good' : statusOf((r.realPerDay / r.pacing) * 100);
+  const metaDiaTitle = r.metaDiaSource === 'excel'
+    ? 'Meta do dia das metas importadas (mesma da home)'
+    : r.metaDiaSource === 'powerbi' ? 'Quanto a meta acumulada do Power BI subiu desde o relatório anterior' : undefined;
   return (
     <tr className="border-t border-slate-100">
       <td className="px-5 py-2.5 font-bold whitespace-nowrap">{r.label}</td>
@@ -189,10 +198,10 @@ const StageTr: React.FC<{ r: StageRow }> = ({ r }) => {
         {r.last7 === null ? '—' : `${r.last7 > 0 ? '+' : ''}${fmt(r.last7)}`}
       </td>
       <td className="px-3 py-2.5 text-right border-l border-slate-100">{fmt(r.metaFinal)}</td>
-      <td className="px-3 py-2.5 text-right font-bold">{fmtDia(r.metaDia)}</td>
+      <td className="px-3 py-2.5 text-right font-bold" title={metaDiaTitle}>{fmtDia(r.metaDia)}</td>
       <td
         className={`px-5 py-2.5 text-right font-extrabold ${paceStatus ? STATUS_STYLE[paceStatus].text : 'text-slate-400'}`}
-        title={r.pacing !== null && r.metaDia !== null ? `Fazendo ${fmtDia(r.pacing)} por dia; precisa de ${fmtDia(r.metaDia)} por dia` : undefined}
+        title={r.pacing !== null && r.realPerDay !== null ? `Precisa de ${fmtDia(r.pacing)}; nos últimos 7 dias fizemos ${fmtDia(r.realPerDay)}` : undefined}
       >
         {fmtDia(r.pacing)}
       </td>

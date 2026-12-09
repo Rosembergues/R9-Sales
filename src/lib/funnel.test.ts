@@ -26,8 +26,10 @@ test('D-7, meta dia e pacing de uma modalidade', () => {
   const r = v.rows[0];
   assert.equal(v.remainingDays, 10);
   assert.equal(r.last7, 14);
-  assert.equal(r.metaDia, (200 - 68) / 10);
-  assert.equal(r.pacing, 2); // 14 em 7 dias = 2/dia
+  assert.equal(r.pacing, (200 - 68) / 10); // ritmo necessário
+  assert.equal(r.realPerDay, 2); // 14 em 7 dias = 2/dia
+  assert.equal(r.metaDia, 0); // sem Excel: meta do Power BI não subiu (20 → 20)
+  assert.equal(r.metaDiaSource, 'powerbi');
 });
 
 test('D-7 usa o último snapshot até 7 dias antes (pula dias sem relatório)', () => {
@@ -39,7 +41,7 @@ test('D-7 usa o último snapshot até 7 dias antes (pula dias sem relatório)', 
   const r = buildUnitView(snaps, pres, '2026-12-09', {}).rows[0];
   assert.equal(r.last7, 20);
   assert.equal(r.baseDate, '2026-12-01');
-  assert.equal(r.metaDia, null); // sem data limite
+  assert.equal(r.pacing, null); // sem data limite
 });
 
 test('BU soma as modalidades; sem histórico, D-7 fica vazio', () => {
@@ -63,4 +65,27 @@ test('data escolhida no passado ignora snapshots posteriores', () => {
   const v = buildUnitView(snaps, pres, '2026-12-05', {});
   assert.equal(v.date, '2026-12-02');
   assert.equal(v.rows[0].atual, 54);
+});
+
+test('Meta Dia de Mat Fin vem do Excel (como a home); Inscritos da subida da meta do Power BI', () => {
+  const snaps = [
+    snap('graduacao_presencial', 'mfin', '2026-12-08', 65, { meta: 88 }),
+    snap('graduacao_presencial', 'mfin', '2026-12-09', 66, { meta: 90 }),
+    snap('graduacao_semipresencial', 'mfin', '2026-12-08', 80, { meta: 275 }),
+    snap('graduacao_semipresencial', 'mfin', '2026-12-09', 83, { meta: 281 }),
+    snap('graduacao_presencial', 'insc', '2026-12-07', 3273, { meta: 2800 }),
+    snap('graduacao_presencial', 'insc', '2026-12-09', 3281, { meta: 2819 }),
+  ];
+  const excel = [
+    { period: '2027.1', group: 'graduacao_presencial', date: '2026-12-09', target: 2.5 },
+    { period: '2027.1', group: 'graduacao_semipresencial', date: '2026-12-09', target: 5 },
+    { period: '2027.1', group: 'graduacao_presencial', date: '2026-12-08', target: 99 },
+  ];
+  const v = buildUnitView(snaps, bu, '2026-12-09', {}, excel);
+  const mfin = v.rows.find(r => r.stage === 'mfin')!;
+  assert.equal(mfin.metaDia, 7.5);
+  assert.equal(mfin.metaDiaSource, 'excel');
+  const insc = v.rows.find(r => r.stage === 'insc')!;
+  assert.equal(insc.metaDia, 9.5); // (2819 − 2800) em 2 dias
+  assert.equal(insc.metaDiaSource, 'powerbi');
 });
