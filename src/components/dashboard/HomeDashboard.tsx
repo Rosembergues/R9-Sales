@@ -231,7 +231,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     const counts = new Map<string, number>();
     todaySales.forEach((sale) => counts.set(sale.seller_id, (counts.get(sale.seller_id) || 0) + 1));
     return profiles
-      .filter((profile) => profile.role === 'seller')
+      .filter((profile) => profile.role === 'seller' && profile.status !== 'inactive')
       .map((profile) => ({ profile, count: counts.get(profile.id) || 0 }))
       .sort((a, b) => b.count - a.count || a.profile.name.localeCompare(b.profile.name, 'pt-BR'))
       .slice(0, 5);

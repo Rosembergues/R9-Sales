@@ -96,7 +96,8 @@ def _emails_de_hoje(pasta_email, hoje: datetime.date) -> list:
     do dia e a ordem feitos aqui.
     """
     itens = pasta_email.Items
-    desde = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)).strftime("%Y-%m-%d %H:%M")
+    # Um dia de folga antes da meia-noite local cobre qualquer fuso (o DASL compara em UTC).
+    desde = (datetime.datetime.combine(hoje, datetime.time()) - datetime.timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
     try:
         itens = itens.Restrict(f"@SQL=\"urn:schemas:httpmail:datereceived\" >= '{desde}'")
     except Exception:  # noqa: BLE001  (sem o filtro, so fica mais lento)
@@ -115,8 +116,37 @@ def _emails_de_hoje(pasta_email, hoje: datetime.date) -> list:
     return encontrados
 
 
-def baixar(pasta: Path | None = None, listar: bool = False) -> int:
-    """Salva os PDFs de hoje ainda nao salvos. Devolve quantos salvou (ou salvaria)."""
+def baixar(pasta: Path | None = None, listar: bool = False, dia: datetime.date | None = None,
+           tentativas: int = 6, espera_s: int = 60) -> int:
+    """Salva os PDFs do dia (padrao: hoje) ainda nao salvos. Devolve quantos salvou (ou salvaria).
+
+    Tenta de novo, com `espera_s` entre as tentativas, se o Outlook der erro ou
+    se nao aparecer nenhum e-mail do dia: quando o computador acorda da
+    suspensao, a tarefa dispara na hora e o Outlook ainda esta reconectando
+    ao Exchange (foi o que derrubou a importacao de 08/12/2026).
+    """
+    import time
+
+    for tentativa in range(1, tentativas + 1):
+        ultima = tentativa == tentativas
+        try:
+            salvos, achados = _baixar_uma_vez(pasta, listar, dia or datetime.date.today())
+        except Exception as exc:  # noqa: BLE001
+            if ultima:
+                raise
+            print(f"  AVISO       Outlook falhou na tentativa {tentativa}/{tentativas} ({exc}); "
+                  f"tento de novo em {espera_s}s.")
+        else:
+            if achados or ultima:
+                return salvos
+            print(f"  AVISO       nenhum e-mail do dia na tentativa {tentativa}/{tentativas}; "
+                  f"o Outlook pode estar sincronizando, tento de novo em {espera_s}s.")
+        time.sleep(espera_s)
+    return 0
+
+
+def _baixar_uma_vez(pasta: Path | None, listar: bool, hoje: datetime.date) -> tuple[int, int]:
+    """(salvos, e-mails do dia encontrados)."""
     import pythoncom
     import win32com.client
 
@@ -124,17 +154,17 @@ def baixar(pasta: Path | None = None, listar: bool = False) -> int:
     pasta.mkdir(parents=True, exist_ok=True)
     arquivo_hist = pasta / ".outlook_salvos.json"
     historico = _ler_historico(arquivo_hist)
-    hoje = datetime.date.today()
 
     pythoncom.CoInitialize()
     try:
         ns = win32com.client.Dispatch("Outlook.Application").GetNamespace("MAPI")
         pasta_email = _achar_pasta_email(ns, os.environ.get("OUTLOOK_PASTA_BI") or PASTA_EMAIL_PADRAO)
 
-        print(f"--- Outlook: '{pasta_email.Name}' -> {pasta} ---")
+        print(f"--- Outlook: '{pasta_email.Name}' ({hoje.strftime('%d/%m/%Y')}) -> {pasta} ---")
         salvos = 0
         assuntos_vistos: set[str] = set()
-        for recebido, email in _emails_de_hoje(pasta_email, hoje):
+        emails = _emails_de_hoje(pasta_email, hoje)
+        for recebido, email in emails:
             assunto = (email.Subject or "").strip()
             # Se o mesmo relatorio veio duas vezes hoje, fica so o mais novo.
             if assunto.casefold() in assuntos_vistos:
@@ -168,7 +198,7 @@ def baixar(pasta: Path | None = None, listar: bool = False) -> int:
                 _gravar_historico(arquivo_hist, historico)
 
         print(f"--- {salvos} relatorio(s) {'a salvar' if listar else 'salvo(s)'} do Outlook ---\n")
-        return salvos
+        return salvos, len(emails)
     finally:
         pythoncom.CoUninitialize()
 
@@ -182,8 +212,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pasta", type=Path, help="onde salvar (padrao: RELATORIOS_BI_PASTA)")
     parser.add_argument("--listar", action="store_true", help="so mostra, nao salva")
+    parser.add_argument("--data", type=datetime.date.fromisoformat, help="dia dos e-mails, AAAA-MM-DD (padrao: hoje)")
     args = parser.parse_args()
-    baixar(args.pasta, args.listar)
+    baixar(args.pasta, args.listar, args.data, tentativas=1)
 
 
 if __name__ == "__main__":

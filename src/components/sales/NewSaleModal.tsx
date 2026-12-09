@@ -76,24 +76,11 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
   const availableConsultants = useMemo(() => {
     const list: Profile[] = [...profiles];
     if (currentUser && !list.some(p => p.id === currentUser.id)) list.unshift(currentUser);
-    sales.forEach(s => {
-      const name = s.seller_name?.trim();
-      if (!name || name === 'Consultor' || name === 'Consultor R9') return;
-      if (!list.some(p => p.id === s.seller_id || p.name.toLowerCase() === name.toLowerCase())) {
-        list.push({
-          id: s.seller_id || `seller-${name.toLowerCase().replace(/\s+/g, '-')}`,
-          name,
-          email: s.seller_email || '',
-          role: 'seller',
-          created_at: s.created_at || new Date().toISOString(),
-          status: 'active'
-        });
-      }
-    });
-    // Consultor (não admin) só pode lançar para quem tem cadastro: o banco exige isso.
-    const registeredIds = new Set(profiles.map(p => p.id));
-    return list.filter(p => p.status !== 'inactive' && (currentUser?.role === 'admin' || registeredIds.has(p.id) || p.id === currentUser?.id));
-  }, [profiles, currentUser, sales]);
+    // Só quem tem cadastro com acesso liberado (profiles já exclui bloqueados e pendentes).
+    // Não montar nomes a partir das vendas antigas: isso trazia de volta consultores
+    // bloqueados ou excluídos. As vendas antigas continuam com o nome gravado nelas.
+    return list.filter(p => p.status !== 'inactive');
+  }, [profiles, currentUser]);
 
   const selectedConsultant = useMemo(
     () => availableConsultants.find(p => p.id === selectedSellerId) || currentUser,

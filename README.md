@@ -168,6 +168,8 @@ scripts/
 ### Importação diária (Power BI → Supabase)
 Um script Python roda todo dia pelo Agendador de Tarefas do Windows: primeiro baixa do Outlook clássico (pasta de e-mail `Relatórios BI`) os PDFs que chegaram no dia, com o assunto do e-mail como nome (`baixar_outlook.py`; se o Outlook falhar, segue com o que já estiver na pasta), depois lê os PDFs da pasta, grava no Supabase e move cada PDF para `processados/` ou `erros/` (nome repetido ganha `_2`, `_3`...).
 
+Cada execução grava um log em `<pasta>/logs/AAAA-MM-DD.log`. Se o Outlook falhar, algum PDF der erro ou nada for gravado no banco, aparece um aviso na tela com o motivo e a opção de abrir o log. Para refazer um dia que falhou com a data certa: `python scripts/run_daily_import.py --data AAAA-MM-DD`.
+
 1. `pip install -r scripts/requirements-bi-import.txt`
 2. Rode `supabase/automacao-token-importacao.sql` no Supabase e depois `python scripts/gerar_token_importacao.py` (cole a linha no `scripts/.env` e rode o INSERT que ele mostra).
 3. Copie `scripts/.env.example` para `scripts/.env` e preencha.

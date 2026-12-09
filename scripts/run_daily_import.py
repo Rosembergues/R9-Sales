@@ -4,7 +4,10 @@ extrai os numeros, grava no Supabase e arquiva o que ja foi processado
 (subpastas "processados" e "erros").
 
 Uso:
-    python run_daily_import.py
+    python run_daily_import.py                    # o dia de hoje
+    python run_daily_import.py --data 2026-12-08  # recupera um dia que falhou
+
+A saida de cada execucao fica em <pasta>/logs/AAAA-MM-DD.log.
 
 Configuracao em scripts/.env (ver scripts/.env.example):
     RELATORIOS_BI_PASTA                          pasta onde os PDFs baixados do e-mail caem
@@ -94,10 +97,11 @@ def ignorado_por_nome(pdf_path: Path) -> bool:
     return pdf_path.stem.casefold().startswith(IGNORAR_POR_NOME)
 
 
-def processar_um(pdf_path: Path, hoje: str) -> None:
+def processar_um(pdf_path: Path, hoje: str) -> bool:
+    """Processa um PDF. True se gravou dados no banco; False se foi ignorado."""
     if ignorado_por_nome(pdf_path):
         print(f"  IGNORADO    {pdf_path.name}: a meta presencial vem do 'Funil Sava - Met. Pres'.")
-        return
+        return False
 
     tipo = classificar(pdf_path)
 
@@ -115,42 +119,141 @@ def processar_um(pdf_path: Path, hoje: str) -> None:
             print(f"  AVISO       {pdf_path.name}: {aviso}")
     elif tipo == "curva_funil":
         print(f"  IGNORADO    {pdf_path.name}: relatorio 'Curva Funil' e so grafico, nao tem dado pra extrair.")
+        return False
     else:
         raise ValueError("Nao reconheci o tipo de relatorio (nao e Funil de Captacao nem Ranking Unidades).")
+    return True
 
 
-def main() -> None:
+class _Tee:
+    """Escreve no console e no arquivo de log ao mesmo tempo."""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, texto):
+        for s in self.streams:
+            s.write(texto)
+            s.flush()
+
+    def flush(self):
+        for s in self.streams:
+            s.flush()
+
+
+def _abrir_log(dia: str):
+    """Guarda a saida em <pasta>/logs/AAAA-MM-DD.log: rodando pelo Agendador
+    ninguem ve o console, e sem isso o motivo de uma falha se perde."""
+    logs = PASTA / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    arquivo = open(logs / f"{dia}.log", "a", encoding="utf-8")  # noqa: SIM115 (fica aberto ate o fim)
+    arquivo.write(f"\n##### {datetime.datetime.now():%Y-%m-%d %H:%M:%S} #####\n")
+    sys.stdout = _Tee(sys.__stdout__, arquivo)
+    sys.stderr = _Tee(sys.__stderr__, arquivo)
+    # Logs com mais de 60 dias saem.
+    corte = (datetime.date.today() - datetime.timedelta(days=60)).isoformat()
+    for velho in logs.glob("*.log"):
+        if velho.stem < corte:
+            velho.unlink(missing_ok=True)
+    return logs / f"{dia}.log"
+
+
+def avisar(problemas: list[str], log: Path | None) -> None:
+    """Popup na tela dizendo o que deu errado, com a opcao de abrir o log.
+
+    Roda num PowerShell a parte, pra importacao terminar sem esperar o clique.
+    O texto vai por variavel de ambiente, sem passar por linha de comando.
+    """
+    import subprocess
+
+    texto = "A importacao do Power BI teve problema:\n\n" + "\n".join(f"- {p}" for p in problemas)
+    if log:
+        texto += f"\n\nLog: {log}\n\nAbrir o log agora?"
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms;"
+        "$b = if ($env:R9_AVISO_LOG) { 'YesNo' } else { 'OK' };"
+        "$r = [System.Windows.Forms.MessageBox]::Show($env:R9_AVISO_TEXTO, 'R9 Hub - Importacao BI', $b, 'Warning');"
+        "if ($r -eq 'Yes') { Start-Process notepad.exe -ArgumentList ('\"' + $env:R9_AVISO_LOG + '\"') }"
+    )
+    env = {**os.environ, "R9_AVISO_TEXTO": texto, "R9_AVISO_LOG": str(log or "")}
+    try:
+        subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+             "-Command", script],
+            env=env,
+            creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+        )
+    except OSError as exc:
+        print(f"  AVISO       nao consegui mostrar o aviso na tela: {exc}")
+
+
+def _importar(dia: datetime.date) -> list[str]:
+    """Faz a importacao do dia. Devolve a lista de problemas (vazia = tudo certo)."""
+    hoje = dia.isoformat()
+    problemas: list[str] = []
+
     PROCESSADOS.mkdir(parents=True, exist_ok=True)
     ERROS.mkdir(parents=True, exist_ok=True)
 
-    # Antes de tudo, puxa do Outlook os PDFs que chegaram hoje. Se o Outlook
-    # falhar, segue com o que ja estiver na pasta (salvo a mao, por exemplo).
+    # Antes de tudo, puxa do Outlook os PDFs do dia. Se o Outlook falhar
+    # (depois de tentar de novo por alguns minutos), segue com o que ja
+    # estiver na pasta (salvo a mao, por exemplo).
     try:
         from baixar_outlook import baixar
 
-        baixar(PASTA)
+        baixar(PASTA, dia=dia)
     except Exception as exc:  # noqa: BLE001
-        print(f"  AVISO       nao consegui baixar do Outlook ({exc}); sigo com o que ja esta na pasta.\n")
+        print(f"  AVISO       nao consegui baixar do Outlook ({exc!r}); sigo com o que ja esta na pasta.\n")
+        traceback.print_exc()
+        problemas.append(f"Nao consegui baixar os relatorios do Outlook ({exc}).")
 
-    hoje = datetime.date.today().isoformat()  # data local da maquina
     pdfs = sorted(PASTA.glob("*.pdf"))
 
     print(f"=== Importação diária · {hoje} · {len(pdfs)} PDF(s) em {PASTA} ===")
 
-    falhas = 0
+    falhas = gravados = 0
     for pdf_path in pdfs:
         try:
-            processar_um(pdf_path, hoje)
+            if processar_um(pdf_path, hoje):
+                gravados += 1
         except Exception as exc:  # noqa: BLE001
             falhas += 1
             print(f"  FALHOU      {pdf_path.name}: {exc}")
             traceback.print_exc()
             arquivar(pdf_path, ERROS, hoje)
+            problemas.append(f"{pdf_path.name}: {exc} (foi para a pasta 'erros').")
         else:
             arquivar(pdf_path, PROCESSADOS, hoje)
 
-    print(f"\nConcluído: {len(pdfs) - falhas} ok, {falhas} falha(s).")
-    if falhas:
+    print(f"\nConcluído: {len(pdfs) - falhas} ok, {falhas} falha(s), {gravados} gravado(s) no banco.")
+    if gravados == 0:
+        problemas.append("Nenhum relatorio foi gravado no banco hoje.")
+    return problemas
+
+
+def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Importacao diaria dos PDFs do Power BI.")
+    parser.add_argument("--data", type=datetime.date.fromisoformat,
+                        help="recuperar um dia que falhou (AAAA-MM-DD): baixa os e-mails desse dia "
+                             "e grava com essa data (padrao: hoje)")
+    parser.add_argument("--sem-aviso", action="store_true", help="nao mostra o popup em caso de problema")
+    args = parser.parse_args()
+    dia = args.data or datetime.date.today()  # data local da maquina
+
+    log = None
+    try:
+        log = _abrir_log(datetime.date.today().isoformat())
+        problemas = _importar(dia)
+    except Exception as exc:  # noqa: BLE001  (qualquer quebra inesperada tambem avisa)
+        traceback.print_exc()
+        problemas = [f"A importacao parou no meio: {exc!r}"]
+
+    if problemas:
+        print("\nPROBLEMAS:\n" + "\n".join(f"  - {p}" for p in problemas))
+        if not args.sem_aviso:
+            avisar(problemas, log)
         sys.exit(1)
 
 

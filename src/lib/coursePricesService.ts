@@ -81,10 +81,29 @@ export async function loadActiveCoursePriceTable(): Promise<StoredCoursePriceTab
   return table;
 }
 
+/**
+ * Erro ao abrir a planilha em texto que o vendedor entende. O caso comum é arquivo protegido:
+ * senha para abrir ou rótulo de confidencialidade do Office (o Excel abre, o navegador não).
+ */
+export const friendlyReadError = (err: unknown, fileName: string): string => {
+  const msg = errorText(err, '');
+  if (/encrypt|password|EncryptionInfo|CFB|ECMA-376/i.test(msg)) {
+    return `O arquivo "${fileName}" está protegido (senha ou rótulo de confidencialidade do Office) e o navegador não consegue ler. `
+      + 'No Excel, troque a Confidencialidade (barra de cima, ou Arquivo → Informações) para uma que não proteja o arquivo, '
+      + 'tire a senha se houver, salve e envie de novo. Se não der, copie a aba inteira para uma pasta de trabalho nova e envie essa.';
+  }
+  return msg ? `Não consegui ler o arquivo "${fileName}": ${msg}` : `Não consegui ler o arquivo "${fileName}".`;
+};
+
 /** Lê o .xlsx/.csv no navegador. Usa todas as linhas da primeira aba. */
 export async function readCoursePriceFile(file: File): Promise<ParsedCoursePriceSheet> {
   const XLSX = await import('xlsx');
-  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', dense: true });
+  let wb: import('xlsx').WorkBook;
+  try {
+    wb = XLSX.read(await file.arrayBuffer(), { type: 'array', dense: true });
+  } catch (err) {
+    throw new Error(friendlyReadError(err, file.name));
+  }
   const sheetName = wb.SheetNames[0];
   const ws = sheetName ? wb.Sheets[sheetName] : null;
   if (!ws) throw new Error(`O arquivo "${file.name}" não tem nenhuma aba.`);
