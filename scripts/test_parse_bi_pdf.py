@@ -87,6 +87,31 @@ class Funil(unittest.TestCase):
         self.assertEqual(r.goal_group, "tecnico_presencial")
         self.assertEqual((r.aa_to_date, r.target_to_date, r.actual_to_date), (120, 150, 98))
 
+    def test_etapas_sava(self):
+        # Trecho real do "Funil Sava - Met. Pres" de 09/12/2026 (INSC com os
+        # numeros na linha de baixo; M.FIN e M. ACAD na mesma linha).
+        texto = (f"Funil de Captacao - Sava\nAll{I} 2027.1{I} Multiple selections{I}\n"
+                 "INSC\n2,173 2,819 3,281 116% 151% 3,224 2,956 3,281 111% 102%\n"
+                 "CLAS\n2,099 2,609 3,045 117% 145% 97% 93% 93% 3,134 2,747 3,045 111% 97%\n"
+                 "M.FIN 48 90 66 73% 138% 2% 3% 2% 537 138 66 48% 12%\n"
+                 "M. ACAD 0 0 0 0% 0% 0% 0% 0% 507 0 0 0% 0%\n")
+        e = parse_funil_captacao_text(texto, "Funil Sava - Met. Pres.pdf").etapas
+        self.assertEqual((e["insc"].aa, e["insc"].meta, e["insc"].atual), (2173, 2819, 3281))
+        self.assertEqual((e["insc"].aa_final, e["insc"].meta_final), (3224, 2956))
+        self.assertEqual((e["mfin"].atual, e["mfin"].meta_final), (66, 138))
+        self.assertEqual((e["macad"].aa_final, e["macad"].meta_final), (507, 0))
+
+    def test_etapas_tecnico(self):
+        texto = (f"Cursos Tecnicos - Funil de Captacao\nAll{I} 2027.1{I} All{I}\n"
+                 "96 76 59 78% 61% - - 260 248 59 24% 23%\nINSC\n"
+                 "29 27 19 71% 66% 35% 32% 88 91 19 21% 22%\nFIN\n"
+                 "6 2 12 631% 200% 7% 63% 82 88 12 14% 15%\nFIN. DOC\n"
+                 "0 0 0 0% 0% 0% 0% 70 75 0 0% 0%\nACAD\n")
+        e = parse_funil_captacao_text(texto, "x.pdf").etapas
+        self.assertEqual((e["insc"].atual, e["insc"].meta_final), (59, 248))
+        self.assertEqual((e["mfin"].aa, e["mfin"].meta, e["mfin"].atual), (29, 27, 19))
+        self.assertEqual((e["macad"].atual, e["macad"].meta_final), (0, 75))
+
     def test_periodo_invalido(self):
         with self.assertRaisesRegex(ValueError, "Periodo"):
             parse_funil_captacao_text(f"All{I} 2027{I} PRESENCIAL{I}\nM.FIN 1 2 3\n", "x.pdf")

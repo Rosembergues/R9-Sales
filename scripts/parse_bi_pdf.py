@@ -137,6 +137,23 @@ def _detect_graduacao_modalidade(raw_value: str, nome_arquivo: str) -> str:
 
 
 @dataclass
+class EtapaFunil:
+    """Uma linha do funil (INSC, M.FIN ou M.ACAD): o acumulado ate a data
+    (AA/Meta/Atual, grupo "QUANTIDADE") e o fechamento do ciclo (AA/Meta,
+    grupo "METAS FINAIS DE CAPTACAO")."""
+
+    aa: float
+    meta: float
+    atual: float
+    aa_final: float | None = None
+    meta_final: float | None = None
+
+
+#: Etapas guardadas para a pagina de Desempenho, na ordem da tela.
+ETAPAS = ("insc", "mfin", "macad")
+
+
+@dataclass
 class FunilResult:
     academic_period: str
     goal_group: str
@@ -144,6 +161,53 @@ class FunilResult:
     target_to_date: float
     actual_to_date: float
     cycle_target: float | None = None
+    etapas: dict[str, EtapaFunil] = field(default_factory=dict)
+
+
+def _etapa_dos_tokens(linha: str) -> EtapaFunil | None:
+    """Numeros de uma linha do funil, sem os percentuais e os "-".
+    Ordem: AA Meta Atual [conversoes...] AA_final Meta_final Atual."""
+    tokens = [t for t in linha.split() if not t.endswith("%") and t != "-"]
+    nums = [_to_number(t) for t in tokens]
+    if len(nums) < 3 or any(n is None for n in nums):
+        return None
+    aa, meta, atual = nums[:3]
+    aa_final = meta_final = None
+    if len(nums) >= 6:
+        aa_final, meta_final = nums[-3], nums[-2]
+    return EtapaFunil(aa=aa, meta=meta, atual=atual, aa_final=aa_final, meta_final=meta_final)
+
+
+# Rotulos das etapas no funil Sava. O rotulo pode vir na mesma linha dos
+# numeros ("M.FIN 48 90 66 ...") ou sozinho, com os numeros na linha seguinte
+# ("INSC\n2,173 2,819 ...").
+_ROTULOS_SAVA = {"insc": r"INSC", "mfin": r"M\.\s*FIN", "macad": r"M\.\s*ACAD"}
+# No tecnico os numeros vem na linha ANTERIOR ao rotulo, e as etapas se chamam
+# INSC / FIN / ACAD ("FIN. DOC" e outra etapa, que nao usamos).
+_ROTULOS_TECNICO = {"insc": r"INSC", "mfin": r"FIN", "macad": r"ACAD"}
+
+
+def _etapas_sava(text: str) -> dict[str, EtapaFunil]:
+    etapas: dict[str, EtapaFunil] = {}
+    for chave, rotulo in _ROTULOS_SAVA.items():
+        m = re.search(rf"^{rotulo}[ \t]*([^\n]*)\n?([^\n]*)", text, re.IGNORECASE | re.MULTILINE)
+        if not m:
+            continue
+        etapa = _etapa_dos_tokens(m.group(1)) if m.group(1).strip() else _etapa_dos_tokens(m.group(2))
+        if etapa:
+            etapas[chave] = etapa
+    return etapas
+
+
+def _etapas_tecnico(text: str) -> dict[str, EtapaFunil]:
+    etapas: dict[str, EtapaFunil] = {}
+    for chave, rotulo in _ROTULOS_TECNICO.items():
+        m = re.search(rf"([^\n]+)\n^{rotulo}[ \t]*$", text, re.MULTILINE)
+        if m:
+            etapa = _etapa_dos_tokens(m.group(1))
+            if etapa:
+                etapas[chave] = etapa
+    return etapas
 
 
 def parse_funil_captacao_text(text: str, nome_arquivo: str) -> FunilResult:
@@ -186,6 +250,7 @@ def parse_funil_captacao_text(text: str, nome_arquivo: str) -> FunilResult:
         target_to_date=meta,
         actual_to_date=atual,
         cycle_target=cycle_target,
+        etapas=_etapas_tecnico(text) if is_tecnico else _etapas_sava(text),
     )
 
 

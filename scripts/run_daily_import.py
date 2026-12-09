@@ -34,7 +34,7 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 from parse_bi_pdf import parse_funil_captacao, parse_ranking_unidades  # noqa: E402
-from supabase_writer import write_funil_result, write_ranking_result  # noqa: E402
+from supabase_writer import write_funil_etapas, write_funil_result, write_ranking_result  # noqa: E402
 
 try:
     from dotenv import load_dotenv
@@ -97,8 +97,9 @@ def ignorado_por_nome(pdf_path: Path) -> bool:
     return pdf_path.stem.casefold().startswith(IGNORAR_POR_NOME)
 
 
-def processar_um(pdf_path: Path, hoje: str) -> bool:
-    """Processa um PDF. True se gravou dados no banco; False se foi ignorado."""
+def processar_um(pdf_path: Path, hoje: str, avisos: list[str] | None = None) -> bool:
+    """Processa um PDF. True se gravou dados no banco; False se foi ignorado.
+    Problemas que nao invalidam o PDF (ex.: etapas do funil) vao em `avisos`."""
     if ignorado_por_nome(pdf_path):
         print(f"  IGNORADO    {pdf_path.name}: a meta presencial vem do 'Funil Sava - Met. Pres'.")
         return False
@@ -110,6 +111,15 @@ def processar_um(pdf_path: Path, hoje: str) -> bool:
         write_funil_result(resultado, hoje)
         print(f"  OK (funil)   {pdf_path.name}: {resultado.goal_group} periodo={resultado.academic_period} "
               f"aa={resultado.aa_to_date} meta={resultado.target_to_date} atual={resultado.actual_to_date}")
+        # Etapas da pagina de Desempenho: se falhar, a meta (M.FIN) ja foi
+        # gravada -- o PDF vai para "processados" e o aviso aparece no popup.
+        try:
+            n = write_funil_etapas(resultado, hoje)
+            print(f"               etapas do funil gravadas: {n} ({', '.join(resultado.etapas)})")
+        except Exception as exc:  # noqa: BLE001
+            print(f"  AVISO       {pdf_path.name}: etapas do funil nao gravadas: {exc}")
+            if avisos is not None:
+                avisos.append(f"{pdf_path.name}: etapas do funil (Desempenho) nao gravadas ({exc}).")
     elif tipo == "ranking_unidades":
         resultado = parse_ranking_unidades(pdf_path)
         write_ranking_result(resultado, hoje)
@@ -214,7 +224,7 @@ def _importar(dia: datetime.date) -> list[str]:
     falhas = gravados = 0
     for pdf_path in pdfs:
         try:
-            if processar_um(pdf_path, hoje):
+            if processar_um(pdf_path, hoje, problemas):
                 gravados += 1
         except Exception as exc:  # noqa: BLE001
             falhas += 1

@@ -56,7 +56,7 @@ src/
   components/
     dashboard/             R9Dashboard (menu e abas) e Início
     sales/                 planilha de Vendas, Fechamento Diário, lançar/editar venda
-    performance/           Desempenho e Analytics
+    performance/           Desempenho (funil oficial: Inscritos, Mat Fin, Mat Acad)
     ranking/               Ranking semanal/mensal
     admin/                 Gerenciar Equipe, Gerenciar Metas (goalManagement/), Importar Metas (goalImport/)
     prices/                Comparador de Preços; consulta/ = Consulta de Preços de Cursos (vendedores)
@@ -100,6 +100,7 @@ scripts/
   baixar_outlook.py        baixa do Outlook os PDFs do dia (1º passo da importação; --listar só mostra)
   parse_bi_pdf.py          leitura dos PDFs (Funil de Captação e Ranking Unidades)
   supabase_writer.py       gravação no Supabase
+  reprocessar_funil.py     regrava as etapas do funil a partir dos PDFs em processados/ (histórico do D-7)
   conferir_pdfs.py         confere o parsing de uma pasta de PDFs sem gravar nada
   gerar_token_importacao.py  cria o token de acesso restrito da importação
   lembrete_download.ps1    lembrete (popup) para baixar os PDFs antes da importação
@@ -174,5 +175,7 @@ Cada execução grava um log em `<pasta>/logs/AAAA-MM-DD.log`. Se o Outlook falh
 2. Rode `supabase/automacao-token-importacao.sql` no Supabase e depois `python scripts/gerar_token_importacao.py` (cole a linha no `scripts/.env` e rode o INSERT que ele mostra).
 3. Copie `scripts/.env.example` para `scripts/.env` e preencha.
 4. Para conferir sem gravar: `python scripts/conferir_pdfs.py <pasta>`.
+
+**Página de Desempenho:** além do M.FIN (metas), a importação grava as etapas INSC, M.FIN e M.ACAD de cada funil em `official_funnel_snapshots` (`supabase/desempenho-funil.sql`). A página mostra, por modalidade e por BU (BU Presencial = Presencial + Semi + Ao Vivo): AA / Meta / Atual, o que entrou nos últimos 7 dias, Meta Dia e Pacing até a data limite de cada período (cadastrada pelo admin na própria página). Para trazer o histórico dos PDFs já arquivados: `python scripts/reprocessar_funil.py` (`--simular` só lista).
 
 O script usa só a chave pública + um token que só consegue gravar nas caixas de entrada. A chave `service_role` ainda funciona como plano B, mas dá acesso total ao banco: apague-a do `.env` quando o token estiver funcionando.

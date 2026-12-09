@@ -23,7 +23,7 @@ import sys
 
 import requests
 
-from parse_bi_pdf import FunilResult, RankingResult
+from parse_bi_pdf import ETAPAS, FunilResult, RankingResult
 
 TIMEOUT = 20
 
@@ -135,3 +135,47 @@ def write_ranking_result(result: RankingResult, reference_date: str, source: str
             "source": source,
         },
     )
+
+
+def write_funil_etapas(result: FunilResult, reference_date: str) -> int:
+    """Grava INSC / M.FIN / M.ACAD em official_funnel_snapshots (pagina de
+    Desempenho; ver supabase/desempenho-funil.sql). Devolve quantas etapas
+    gravou. Reenviar o mesmo dia so atualiza (upsert)."""
+    gravadas = 0
+    for etapa in ETAPAS:
+        dados = result.etapas.get(etapa)
+        if dados is None:
+            continue
+        row = {
+            "academic_period": result.academic_period,
+            "goal_group": result.goal_group,
+            "stage": etapa,
+            "reference_date": reference_date,
+            "aa": dados.aa,
+            "meta": dados.meta,
+            "atual": dados.atual,
+            "aa_final": dados.aa_final,
+            "meta_final": dados.meta_final,
+        }
+        if _usa_token():
+            resp = requests.post(
+                f"{_base_url()}/rpc/ingest_funnel_snapshot",
+                json={"p_token": os.environ["SUPABASE_INGEST_TOKEN"], "p_row": row},
+                headers=_headers(),
+                timeout=TIMEOUT,
+            )
+        else:
+            resp = requests.post(
+                f"{_base_url()}/official_funnel_snapshots",
+                json=row,
+                headers={**_headers(), "Prefer": "resolution=merge-duplicates"},
+                params={"on_conflict": "academic_period,goal_group,stage,reference_date"},
+                timeout=TIMEOUT,
+            )
+        if resp.status_code >= 300:
+            raise RuntimeError(
+                f"Supabase recusou a etapa {etapa} do funil ({resp.status_code}): {resp.text} "
+                "(ja rodou supabase/desempenho-funil.sql?)"
+            )
+        gravadas += 1
+    return gravadas
