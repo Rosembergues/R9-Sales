@@ -8,6 +8,7 @@ import {
   type ReportDetail, type Snapshot, type SnapshotStage,
 } from './fromSystem';
 import { curvaDoExcel, lerCurvaExcel } from './curvaExcel';
+import { bomDiaDoSistema } from '../bomDia';
 
 const snap = (
   goal_group: string, stage: SnapshotStage, reference_date: string,
@@ -170,6 +171,16 @@ test('Excel da Curva Funil: BU, período e modalidade pelos filtros; soma das mo
   assert.equal(c.acumulada.realizado.at(-1)!.value, 13);
   // Corte comum a todos os Excel: o EAD sem venda em 08/12 mostra 0, não branco.
   assert.deepEqual(curvaDoExcel([ead], '2026-12-09', undefined, '2026-12-08')!.diaria.realizado, [{ date: '2026-12-08', value: 0 }]);
+});
+
+test('Bom Dia pelo sistema: linha M.FIN da BU (meta até a data, atual e meta final)', () => {
+  const snaps = [...BU_PRES_0712, snap('graduacao_ead', 'mfin', '2026-12-05', [150, 120, 110, 165, 134], '2026.4')];
+  assert.deepEqual(bomDiaDoSistema(snaps, 'presencial', '2026-12-09'), {
+    bu: 'presencial', academicPeriod: '2027.1', metaFinal: 513, metaDoDia: 359, realizado: 138, importacao: DIA,
+  });
+  // Sem importação do dia: usa a última até a data.
+  assert.equal(bomDiaDoSistema(snaps, 'digital', '2026-12-09')?.importacao, '2026-12-05');
+  assert.equal(bomDiaDoSistema(snaps, 'digital', '2026-12-04'), null);
 });
 
 test('período curto e nomes de curso', () => {

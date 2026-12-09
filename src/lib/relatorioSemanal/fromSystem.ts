@@ -125,7 +125,7 @@ export function totaisEm(snaps: Snapshot[], groups: string[], period: string, st
 }
 
 /** Período mais recente (pela data da importação) das modalidades, até `date`. */
-function periodoMaisRecente(snaps: Snapshot[], groups: string[], date: string): { period: string; date: string } | null {
+export function periodoMaisRecente(snaps: Snapshot[], groups: string[], date: string): { period: string; date: string } | null {
   let best: Snapshot | null = null;
   for (const s of snaps) {
     if (!groups.includes(s.goal_group) || s.reference_date > date) continue;

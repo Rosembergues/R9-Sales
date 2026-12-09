@@ -82,7 +82,7 @@ src/
     goalProgress.ts, performance.ts, saleCycle.ts   cálculos de metas, desempenho e ciclo
     priceComparison*.ts    leitura e comparação da planilha da concorrência
     coursePrices*.ts       Consulta de Preços: leitura da planilha TD, valores, texto e link do WhatsApp (sem tela, para o futuro bot)
-    bomDiaParser.ts        leitura do PDF "Funil de Captação - Sava" (Bom Dia)
+    bomDia.ts              números do Bom Dia (M.FIN de cada BU) pela importação diária
     powerBiNumber.ts       números como o Power BI escreve no PDF
     relatorioSemanal/      Relatório Semanal: dados do sistema (fromSystem), PowerPoint (pptxFill, pptxXml) e gráfico da curva
     coordenacao*.ts        regras e .zip dos relatórios da Coordenação
@@ -160,7 +160,7 @@ scripts/
 - Todos veem; só admin importa e muda o limite.
 
 ### Ferramentas
-- **Gerador - Bom Dia Captação:** solte os PDFs "Funil de Captação - Sava" (BU Presencial e BU Digital); a BU e o período vêm do próprio PDF e a arte sai pronta em PNG. Se a linha M.FIN mudar de layout, a tela recusa o arquivo em vez de gerar número errado.
+- **Gerador - Bom Dia Captação:** escolha o dia e baixe a arte em PNG. Não precisa subir PDF: os números (linha M.FIN do "Funil de Captação - Sava" de cada BU: meta até a data, realizado e meta final) vêm da importação diária do Power BI. BU Presencial = Presencial + Semi + Ao Vivo; BU Digital = funil da BU Digital (EAD, com o FLEX). Usa o período e a importação mais recentes até o dia escolhido; se ainda não houver a importação do dia, a tela avisa.
 - **Relatório Semanal:** escolha a data da reunião e baixe o PowerPoint "Resultados de Captação" (`RESULTADOS_DIARIOS_R9_dd.mm.pptx`). Não precisa subir PDF: tudo sai do que a importação diária do Power BI já gravou (`supabase/relatorio-semanal-sistema.sql`). B.U. PRES. = Presencial + Semi + Ao Vivo e B.U. DIG. = EAD, no período mais novo de cada uma (importação de até 7 dias antes). Funil com INSC, M.FIN e M.ACAD (CLAS e SAVA saíram; a conversão do M.FIN é sobre os inscritos); ranking com a tabela inteira de unidades; curva sem AA-1. A importação do dia D traz o acumulado até D−1, então o valor de um dia na "Curva da semana" só aparece quando há as duas importações (do dia e do seguinte); a tela lista as que faltam e o comando `--data` para recuperar. A curva acumulada começa no 1º dia importado e vai até a data limite do período. Opcional: solte na tela os Excel do "Exportar dados" do visual Curva Funil (Mat. Fin., um por modalidade; BU e período saem dos filtros na 1ª linha). Eles substituem a curva da mesma BU/período: semana completa (realizado até o último dia com venda em algum dos Excel) e curva acumulada do ciclo inteiro. Técnico com FIN. DOC e a tabela por curso. O Rank de boletos vem das vendas do site (mês da data da reunião, Graduação Total, mesmas regras do Ranking Mensal). O modelo fica em `src/assets/relatorio-semanal-modelo.pptx`: para mudar o visual, edite esse arquivo mantendo a ordem dos slides e os nomes das formas (Painel de Seleção do PowerPoint).
 - **Coordenação - Desempenho de Cursos x Meta:** lê a planilha de indicadores (3º grupo de colunas) e gera a imagem com os cursos e coordenadores. As metas de fechamento provisórias e o fator de crescimento ficam em `lib/coordenacao.ts`.
 - **Coordenação - Planilhas por Curso:** Classificados + Trancados/Abandono → um .zip com uma pasta por curso. CSV com `;` ou `,` é reconhecido sozinho. Os períodos aceitos (`PERIODOS_CLASSIFICADOS` em `lib/coordenacao.ts`) precisam ser atualizados a cada ciclo.

@@ -16,11 +16,9 @@ export default defineConfig({
         manualChunks: {
           react: ['react', 'react-dom', 'react-dom/client'],
           supabase: ['@supabase/supabase-js'],
-          pdfjs: ['pdfjs-dist'],
         },
       },
     },
-    // O maior pedaço é o leitor de PDF (pdfjs, ~500 kB), carregado só na tela do Bom Dia.
     chunkSizeWarningLimit: 600,
   },
 });

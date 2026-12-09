@@ -1,6 +1,6 @@
 import { forwardRef, type CSSProperties, type ReactNode } from 'react';
 import { Target, CalendarDays, ChartColumnIncreasing, Trophy, Users } from 'lucide-react';
-import type { BusinessUnit, FunilSavaResult } from '../../lib/bomDiaParser';
+import type { BusinessUnit, FunilSavaResult } from '../../lib/bomDia';
 import estacioLogo from '../../assets/estacio-logo.png';
 
 interface BomDiaFullCardProps {

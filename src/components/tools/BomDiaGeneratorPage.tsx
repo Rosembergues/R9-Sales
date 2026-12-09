@@ -1,60 +1,75 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Upload, Download, AlertCircle, Loader2, FileText, X, Sparkles } from 'lucide-react';
-import { parseFunilSavaPdf, type BusinessUnit, type FunilSavaResult } from '../../lib/bomDiaParser';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Download, AlertCircle, Loader2, FileText, Sparkles, Database } from 'lucide-react';
+import { bomDiaDoSistema, type BusinessUnit } from '../../lib/bomDia';
+import type { Snapshot } from '../../lib/relatorioSemanal/fromSystem';
 import { BomDiaFullCard, BOM_DIA_CARD_WIDTH } from './BomDiaFullCard';
-import { todayLocalIso } from '../../lib/dates';
+import { addDaysIso, todayLocalIso } from '../../lib/dates';
 import { downloadUrl } from '../../lib/download';
-import { useDropZone } from '../common/useDropZone';
-
-type CardState = Record<BusinessUnit, FunilSavaResult | null>;
+import { errorText } from '../../lib/errors';
+import { supabase } from '../../lib/supabase';
 
 const BU_TITLE: Record<BusinessUnit, string> = {
   presencial: 'BU Presencial',
   digital: 'BU Digital',
 };
 
+/** Quantos dias antes da data a tela procura a última importação. */
+const DIAS_DE_BUSCA = 30;
+
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** Linhas M.FIN que a importação diária gravou nos últimos dias até `dataIso`. */
+function useMfinDoSistema(dataIso: string) {
+  const [snaps, setSnaps] = useState<Snapshot[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelado = false;
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const { data, error: e } = await supabase
+          .from('official_funnel_snapshots')
+          .select('academic_period, goal_group, stage, reference_date, aa, meta, atual, aa_final, meta_final')
+          .eq('stage', 'mfin')
+          .gte('reference_date', addDaysIso(dataIso, -DIAS_DE_BUSCA))
+          .lte('reference_date', dataIso)
+          .limit(1000);
+        if (e) throw e;
+        if (!cancelado) setSnaps((data ?? []) as Snapshot[]);
+      } catch (err) {
+        if (!cancelado) {
+          setSnaps(null);
+          setError(errorText(err, 'Não consegui ler a importação do Power BI.'));
+        }
+      } finally {
+        if (!cancelado) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [dataIso]);
+  return { snaps, loading, error };
+}
+
 export const BomDiaGeneratorPage: React.FC = () => {
-  const [cards, setCards] = useState<CardState>({ presencial: null, digital: null });
-  const [isProcessing, setIsProcessing] = useState(false);
+  const hoje = todayLocalIso();
+  const [dataIso, setDataIso] = useState(hoje);
   const [errors, setErrors] = useState<string[]>([]);
   const fullCardRef = useRef<HTMLDivElement | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const sistema = useMfinDoSistema(dataIso);
 
-  const handleFiles = useCallback(async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList).filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-    if (files.length === 0) return;
-
-    setIsProcessing(true);
-    const novosErros: string[] = [];
-    const resultados: Partial<CardState> = {};
-
-    const arquivoDaBu: Partial<Record<BusinessUnit, string>> = {};
-    for (const file of files) {
-      try {
-        const resultado = await parseFunilSavaPdf(file);
-        if (arquivoDaBu[resultado.bu]) {
-          novosErros.push(
-            `"${arquivoDaBu[resultado.bu]}" e "${file.name}" são os dois da ${BU_TITLE[resultado.bu]}; ficou valendo "${file.name}".`
-          );
-        }
-        arquivoDaBu[resultado.bu] = file.name;
-        resultados[resultado.bu] = resultado;
-      } catch (err) {
-        novosErros.push(err instanceof Error ? err.message : `Falha ao processar "${file.name}".`);
-      }
-    }
-
-    setCards((prev) => ({ ...prev, ...resultados }));
-    setErrors(novosErros);
-    setIsProcessing(false);
-  }, []);
-
-  const { dragging: isDragging, zoneProps, inputProps } = useDropZone({
-    accept: '.pdf',
-    multiple: true,
-    disabled: isProcessing,
-    onFiles: handleFiles,
-  });
+  const cards = useMemo(
+    () => ({
+      presencial: sistema.snaps ? bomDiaDoSistema(sistema.snaps, 'presencial', dataIso) : null,
+      digital: sistema.snaps ? bomDiaDoSistema(sistema.snaps, 'digital', dataIso) : null,
+    }),
+    [sistema.snaps, dataIso]
+  );
+  const atrasadas = (['presencial', 'digital'] as BusinessUnit[]).filter((bu) => cards[bu] && cards[bu]!.importacao < dataIso);
 
   const temAsDuas = Boolean(cards.presencial && cards.digital);
 
@@ -65,18 +80,13 @@ export const BomDiaGeneratorPage: React.FC = () => {
     try {
       const { toPng } = await import('html-to-image');
       const dataUrl = await toPng(node, { pixelRatio: 2.5, cacheBust: true });
-      downloadUrl(dataUrl, `bom-dia-captacao-${todayLocalIso()}.png`);
+      downloadUrl(dataUrl, `bom-dia-captacao-${dataIso}.png`);
     } catch {
       setErrors((prev) => [...prev, 'Não consegui gerar a imagem. Tente novamente.']);
     } finally {
       setIsDownloading(false);
     }
-  }, [temAsDuas]);
-
-  const clearCard = useCallback((bu: BusinessUnit) => {
-    setCards((prev) => ({ ...prev, [bu]: null }));
-    setErrors([]);
-  }, []);
+  }, [temAsDuas, dataIso]);
 
   const temAlgumCard = Boolean(cards.presencial || cards.digital);
 
@@ -110,31 +120,69 @@ export const BomDiaGeneratorPage: React.FC = () => {
           <h2 className="text-lg font-black text-slate-900">Gerador - Bom Dia Captação</h2>
         </div>
         <p className="text-xs text-slate-500 mt-1.5 max-w-2xl">
-          Solte aqui os PDFs do relatório "Funil de Captação - Sava" (BU Presencial e BU Digital) recebidos por
-          e-mail. O sistema identifica a BU e o período automaticamente e gera a arte de acompanhamento do dia,
-          pronta para baixar.
+          Gera a arte de acompanhamento do dia com o M.FIN da BU Presencial e da BU Digital que a importação diária do
+          Power BI já gravou no sistema. Não precisa subir PDF: escolha o dia e baixe a imagem.
         </p>
       </div>
 
-      {/* Drop zone */}
-      <div
-        {...zoneProps}
-        aria-label="Relatórios Funil de Captação - Sava: arraste os PDFs aqui ou clique para selecionar"
-        className={`rounded-2xl border-2 border-dashed p-8 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#0052cc] ${
-          isDragging ? 'border-[#0052cc] bg-blue-50' : 'border-gray-300 bg-white hover:bg-gray-50'
-        }`}
-      >
-        <input {...inputProps} />
-        {isProcessing ? (
-          <Loader2 className="w-6 h-6 text-[#0052cc] animate-spin" />
-        ) : (
-          <Upload className="w-6 h-6 text-slate-400" />
-        )}
-        <p className="text-xs font-semibold text-slate-600">
-          {isProcessing ? 'Lendo os PDFs...' : 'Arraste os PDFs aqui ou clique para selecionar'}
-        </p>
-        <p className="text-[10px] text-slate-400">Aceita um ou os dois relatórios de uma vez (.pdf)</p>
+      <div className="rounded-2xl border border-gray-200 bg-white p-4 flex flex-wrap items-end gap-4">
+        <label className="block space-y-1">
+          <span className="text-[11px] font-black uppercase tracking-wide text-slate-700">Dia do Bom Dia</span>
+          <input
+            type="date"
+            value={dataIso}
+            max={hoje}
+            onChange={(e) => e.target.value && setDataIso(e.target.value)}
+            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-slate-800"
+          />
+        </label>
+        <div className="flex flex-wrap gap-2 pb-1">
+          {sistema.loading && (
+            <span className="flex items-center gap-1.5 text-xs text-slate-400">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> carregando a importação...
+            </span>
+          )}
+          {!sistema.loading &&
+            sistema.snaps &&
+            (['presencial', 'digital'] as BusinessUnit[]).map((bu) => {
+              const r = cards[bu];
+              return (
+                <span
+                  key={bu}
+                  className={`flex items-center gap-1.5 text-xs font-bold rounded-lg px-3 py-1.5 border ${
+                    r ? 'bg-white border-gray-200 text-slate-700' : 'bg-slate-50 border-slate-200 text-slate-400'
+                  }`}
+                >
+                  <Database className="w-3.5 h-3.5" />
+                  {r
+                    ? `${BU_TITLE[bu]} · ${r.academicPeriod} · importação de ${ddmm(r.importacao)}`
+                    : `${BU_TITLE[bu]} · sem importação nos ${DIAS_DE_BUSCA} dias antes`}
+                </span>
+              );
+            })}
+        </div>
       </div>
+
+      {(sistema.error || atrasadas.length > 0) && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1">
+          {sistema.error && (
+            <div className="flex items-start gap-2 text-xs text-amber-800">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{sistema.error}</span>
+            </div>
+          )}
+          {atrasadas.length > 0 && (
+            <div className="flex items-start gap-2 text-xs text-amber-800">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                Ainda não tem a importação de {ddmm(dataIso)} ({atrasadas.map((bu) => BU_TITLE[bu]).join(' e ')}): a arte
+                sai com os números da última importação. Se o e-mail do Power BI já chegou, rode{' '}
+                <code className="bg-white/70 px-1 rounded">python scripts\run_daily_import.py</code> e recarregue a página.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {errors.length > 0 && (
         <div className="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1">
@@ -147,43 +195,18 @@ export const BomDiaGeneratorPage: React.FC = () => {
         </div>
       )}
 
-      {!temAlgumCard && !isProcessing && (
+      {!temAlgumCard && !sistema.loading && (
         <div className="flex items-center gap-2 text-xs text-slate-400 py-6 justify-center">
           <FileText className="w-4 h-4" />
-          Nenhum relatório carregado ainda.
+          Nenhuma importação do Power BI até {ddmm(dataIso)}.
         </div>
       )}
 
       {temAlgumCard && (
         <div className="space-y-4 flex flex-col items-center">
-          <div className="flex items-center gap-4 flex-wrap justify-center">
-            {(['presencial', 'digital'] as BusinessUnit[]).map((bu) => {
-              const resultado = cards[bu];
-              if (!resultado) return null;
-              return (
-                <div
-                  key={bu}
-                  className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-white border border-gray-200 rounded-lg px-3 py-1.5"
-                >
-                  <span>
-                    {BU_TITLE[bu]} · {resultado.academicPeriod}
-                  </span>
-                  <button
-                    onClick={() => clearCard(bu)}
-                    className="text-slate-400 hover:text-red-500 transition-colors cursor-pointer"
-                    title="Remover"
-                    aria-label={`Remover ${BU_TITLE[bu]}`}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
           {!temAsDuas && (
             <p className="text-xs text-slate-400">
-              Carregue o PDF da BU que falta para liberar o download da imagem completa.
+              Falta a importação de uma das BUs: o download sai quando as duas tiverem dado.
             </p>
           )}
 
