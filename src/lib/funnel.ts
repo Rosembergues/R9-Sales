@@ -3,9 +3,10 @@
 // Os snapshots (official_funnel_snapshots) são o ACUMULADO do ciclo na data do
 // relatório. Daqui saem:
 //   - Últ. 7 dias: atual de hoje − atual de 7 dias atrás (o que entrou na semana);
-//   - Meta Dia: quanto falta para a meta de fechamento ÷ dias até a data limite;
-//   - Pacing: projeção no fechamento (atual + ritmo dos últimos 7 dias × dias
-//     restantes) comparada com a meta de fechamento.
+//   - Meta Dia: quanto falta para a meta de fechamento ÷ dias até a data limite
+//     (mesma conta do "Ritmo nec." da home);
+//   - Pacing: ritmo real por dia (média dos últimos 7 dias), para comparar
+//     com a Meta Dia.
 import { addDaysIso } from './dates';
 
 export type FunnelStage = 'insc' | 'mfin' | 'macad';
@@ -58,8 +59,7 @@ export interface StageRow {
   metaFinal: number | null;
   /** Necessário por dia até a data limite (0 se a meta já foi batida). */
   metaDia: number | null;
-  projection: number | null;
-  /** projeção ÷ meta de fechamento, em %. */
+  /** Ritmo real por dia nos últimos 7 dias. */
   pacing: number | null;
 }
 
@@ -75,9 +75,9 @@ const DAY_MS = 86400000;
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10))) / DAY_MS);
 
-/** Dias até a data limite contando o dia do relatório (que traz os números até a véspera). */
+/** Dias da data do relatório até a data limite (igual ao "Ritmo nec." da home). */
 export const remainingDaysUntil = (date: string, closing: string | null | undefined) =>
-  closing ? Math.max(0, daysBetween(date, closing) + 1) : null;
+  closing ? Math.max(0, daysBetween(date, closing)) : null;
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? 0 : Number(v));
 const sumOrNull = (vals: (number | null | undefined)[]) =>
@@ -130,18 +130,13 @@ export function buildUnitView(snaps: FunnelSnapshot[], unit: FunnelUnit, upTo: s
     const metaFinal = sumOrNull(now.map(s => s.meta_final));
 
     let metaDia: number | null = null;
-    let projection: number | null = null;
     if (metaFinal !== null && remainingDays !== null) {
       const falta = Math.max(0, metaFinal - atual);
       metaDia = remainingDays > 0 ? falta / remainingDays : falta > 0 ? null : 0;
     }
-    if (remainingDays !== null && last7 !== null && baseDate) {
-      const span = Math.max(1, daysBetween(baseDate, date));
-      projection = atual + (last7 / span) * remainingDays;
-    }
-    const pacing = projection !== null && metaFinal ? (projection / metaFinal) * 100 : null;
+    const pacing = last7 !== null && baseDate ? last7 / Math.max(1, daysBetween(baseDate, date)) : null;
 
-    rows.push({ stage: key, label, aa, meta, atual, last7, baseDate, aaFinal, metaFinal, metaDia, projection, pacing });
+    rows.push({ stage: key, label, aa, meta, atual, last7, baseDate, aaFinal, metaFinal, metaDia, pacing });
   }
   return { unit, period, date, remainingDays, rows };
 }

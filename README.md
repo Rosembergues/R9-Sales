@@ -176,6 +176,6 @@ Cada execução grava um log em `<pasta>/logs/AAAA-MM-DD.log`. Se o Outlook falh
 3. Copie `scripts/.env.example` para `scripts/.env` e preencha.
 4. Para conferir sem gravar: `python scripts/conferir_pdfs.py <pasta>`.
 
-**Página de Desempenho:** além do M.FIN (metas), a importação grava as etapas INSC, M.FIN e M.ACAD de cada funil em `official_funnel_snapshots` (`supabase/desempenho-funil.sql`). A página mostra, por modalidade e por BU (BU Presencial = Presencial + Semi + Ao Vivo): AA / Meta / Atual, o que entrou nos últimos 7 dias, Meta Dia e Pacing até a data limite de cada período (cadastrada pelo admin na própria página). Para trazer o histórico dos PDFs já arquivados: `python scripts/reprocessar_funil.py` (`--simular` só lista).
+**Página de Desempenho:** além do M.FIN (metas), a importação grava as etapas INSC, M.FIN e M.ACAD de cada funil em `official_funnel_snapshots` (`supabase/desempenho-funil.sql`). A página mostra, por modalidade e por BU (BU Presencial = Presencial + Semi + Ao Vivo): AA / Meta / Atual, o que entrou nos últimos 7 dias, Meta Dia (ritmo necessário até a data limite de cada período) e Pacing (ritmo real por dia nos últimos 7 dias) (cadastrada pelo admin na própria página). Para trazer o histórico dos PDFs já arquivados: `python scripts/reprocessar_funil.py` (`--simular` só lista).
 
 O script usa só a chave pública + um token que só consegue gravar nas caixas de entrada. A chave `service_role` ainda funciona como plano B, mas dá acesso total ao banco: apague-a do `.env` quando o token estiver funcionando.

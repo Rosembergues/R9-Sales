@@ -8,7 +8,7 @@ import { FUNNEL_UNITS, FunnelSnapshot, StageRow, UnitView, buildUnitView, remain
 import { STATUS_STYLE, VsAA, statusOf } from '../dashboard/OfficialGoalsPanel';
 
 const fmt = (v: number | null, digits = 0) => (v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: digits }));
-const fmtDia = (v: number | null) => (v === null ? '—' : fmt(v, v > 0 && v < 10 ? 1 : 0));
+const fmtDia = (v: number | null) => (v === null ? '—' : `${fmt(v, v > 0 && v < 10 ? 1 : 0)}/dia`);
 const fmtPct = (v: number | null) => (v === null ? '—' : `${fmt(v)}%`);
 const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : null);
 const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -130,7 +130,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
           <p className="text-[11px] text-slate-400 leading-relaxed">
             <b>AA / Meta / Atual</b>: acumulado do ciclo até a data do relatório. <b>Últ. 7 dias</b>: quanto entrou desde o relatório de 7 dias atrás.
             {' '}<b>Meta Dia</b>: o que falta para a meta de fechamento dividido pelos dias até a data limite.
-            {' '}<b>Pacing</b>: projeção no fechamento (atual + ritmo dos últimos 7 dias × dias restantes) sobre a meta de fechamento.
+            {' '}<b>Pacing</b>: o que estamos fazendo por dia (média dos últimos 7 dias) — verde quando acompanha a Meta Dia, vermelho quando está abaixo.
             {' '}BU Presencial = Presencial + Semipresencial + Ao Vivo.
           </p>
         </>
@@ -163,7 +163,6 @@ const UnitCard: React.FC<{ view: UnitView }> = ({ view }) => {
               <th className="px-3 py-2 text-right font-bold border-l border-slate-200">Últ. 7 dias</th>
               <th className="px-3 py-2 text-right font-bold border-l border-slate-200">Meta fech.</th>
               <th className="px-3 py-2 text-right font-bold">Meta Dia</th>
-              <th className="px-3 py-2 text-right font-bold">Projeção</th>
               <th className="px-5 py-2 text-right font-bold">Pacing</th>
             </tr>
           </thead>
@@ -176,6 +175,8 @@ const UnitCard: React.FC<{ view: UnitView }> = ({ view }) => {
 
 const StageTr: React.FC<{ r: StageRow }> = ({ r }) => {
   const ating = pct(r.atual, r.meta);
+  // Pacing (real/dia) contra a Meta Dia: verde se acompanha, amarelo perto, vermelho abaixo.
+  const paceStatus = r.pacing === null || r.metaDia === null ? null : r.metaDia === 0 ? 'good' : statusOf((r.pacing / r.metaDia) * 100);
   return (
     <tr className="border-t border-slate-100">
       <td className="px-5 py-2.5 font-bold whitespace-nowrap">{r.label}</td>
@@ -188,9 +189,13 @@ const StageTr: React.FC<{ r: StageRow }> = ({ r }) => {
         {r.last7 === null ? '—' : `${r.last7 > 0 ? '+' : ''}${fmt(r.last7)}`}
       </td>
       <td className="px-3 py-2.5 text-right border-l border-slate-100">{fmt(r.metaFinal)}</td>
-      <td className="px-3 py-2.5 text-right">{fmtDia(r.metaDia)}</td>
-      <td className="px-3 py-2.5 text-right">{fmt(r.projection)}</td>
-      <td className={`px-5 py-2.5 text-right font-extrabold ${r.pacing !== null ? STATUS_STYLE[statusOf(r.pacing)].text : 'text-slate-400'}`}>{fmtPct(r.pacing)}</td>
+      <td className="px-3 py-2.5 text-right font-bold">{fmtDia(r.metaDia)}</td>
+      <td
+        className={`px-5 py-2.5 text-right font-extrabold ${paceStatus ? STATUS_STYLE[paceStatus].text : 'text-slate-400'}`}
+        title={r.pacing !== null && r.metaDia !== null ? `Fazendo ${fmtDia(r.pacing)} por dia; precisa de ${fmtDia(r.metaDia)} por dia` : undefined}
+      >
+        {fmtDia(r.pacing)}
+      </td>
     </tr>
   );
 };
