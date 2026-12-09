@@ -12,7 +12,7 @@
 import { addDaysIso } from '../dates';
 import { daysBetween } from '../funnel';
 import { BU_ORDER, titleCase } from './labels';
-import { arquivosDaBu, corteDoExcel, curvaDoExcel, type CurvaExcel } from './curvaExcel';
+import { arquivosDaBu, corteDoExcel, curvaDoExcel, type CurvaExcel } from './curvaMetas';
 import type {
   BoletosRanking, Bu, BuGroup, CurvaData, CurvePoint, DayValue, FunilData, FunilRow, Num, RankingData,
   RankingRow, RelatorioData, TecnicoData, TecnicoRow,
@@ -49,8 +49,8 @@ export interface SistemaInput {
   /** Semana (7 dias) da tabela "Curva da semana". */
   semana: string[];
   boletos?: BoletosRanking;
-  /** Excel da Curva Funil soltos na tela: substituem a curva do sistema da mesma BU/período. */
-  curvasExcel?: CurvaExcel[];
+  /** Curvas da tela "Importar metas" (Excel da Curva Funil): substituem a curva do sistema da mesma BU/período. */
+  curvasMetas?: CurvaExcel[];
 }
 
 /** De onde saiu cada parte, para a tela mostrar. */
@@ -64,8 +64,8 @@ export interface GrupoInfo {
   diasCurva: number;
   /** Importações que faltam para completar a semana mostrada (rodar com --data). */
   importacoesFaltando: string[];
-  /** Modalidades dos Excel usados na curva (null = curva do sistema). */
-  curvaExcel: string[] | null;
+  /** Modalidades das metas importadas usadas na curva e a data da importação mais antiga (null = curva do sistema). */
+  curvaMetas: { modalidades: string[]; importadoEm: string } | null;
 }
 
 export interface SistemaResultado {
@@ -344,8 +344,8 @@ export function relatorioDoSistema(input: SistemaInput): SistemaResultado {
       ranking: (rankingOk && rankingDoDetalhe(rankingOk.data)) || undefined,
       curva: curvaDoSistema(snaps, cfg.groups, p.period, dataIso, deadlines[p.period]) ?? undefined,
     };
-    const excel = arquivosDaBu(input.curvasExcel ?? [], bu, p.period);
-    const doExcel = curvaDoExcel(excel, dataIso, deadlines[p.period], corteDoExcel(input.curvasExcel ?? [], dataIso));
+    const excel = arquivosDaBu(input.curvasMetas ?? [], bu, p.period);
+    const doExcel = curvaDoExcel(excel, dataIso, deadlines[p.period], corteDoExcel(input.curvasMetas ?? [], dataIso));
     if (doExcel) {
       const acad = g.curva?.acad ?? { realizado: null, meta: null, pctMeta: null };
       g.curva = { ...doExcel, acad, fonte: 'excel' };
@@ -358,7 +358,9 @@ export function relatorioDoSistema(input: SistemaInput): SistemaResultado {
       ranking: g.ranking ? rankingOk!.reference_date : null,
       diasCurva: g.curva?.diaria.realizado.length ?? 0,
       importacoesFaltando: doExcel ? [] : importacoesFaltando(snaps, cfg.groups, p.period, semana, dataIso),
-      curvaExcel: doExcel ? excel.map((a) => a.modalidade) : null,
+      curvaMetas: doExcel
+        ? { modalidades: excel.map((a) => a.modalidade), importadoEm: excel.map((a) => a.importadoEm).sort()[0] }
+        : null,
     });
   }
 

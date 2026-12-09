@@ -1,8 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, CircleDashed, Database, Download, FileSpreadsheet, Loader2, Presentation, X } from 'lucide-react';
-import { useDropZone } from '../../common/useDropZone';
-import { readSheetRows } from '../../../lib/readSheetRows';
-import { lerCurvaExcel, type CurvaExcel } from '../../../lib/relatorioSemanal/curvaExcel';
+import { AlertCircle, CheckCircle2, CircleDashed, Database, Download, Loader2, Presentation } from 'lucide-react';
 import modeloUrl from '../../../assets/relatorio-semanal-modelo.pptx?url';
 import { downloadBlob } from '../../../lib/download';
 import { addDaysIso, todayLocalIso } from '../../../lib/dates';
@@ -38,25 +35,7 @@ export const RelatorioSemanalPage: React.FC = () => {
   const [semanaAnterior, setSemanaAnterior] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [erroGeral, setErroGeral] = useState<string | null>(null);
-  const [curvasExcel, setCurvasExcel] = useState<CurvaExcel[]>([]);
-  const [errosExcel, setErrosExcel] = useState<string[]>([]);
   const boletos = useBoletosDoMes(dataIso);
-
-  const lerExcels = async (files: File[]) => {
-    const lidos: CurvaExcel[] = [];
-    const erros: string[] = [];
-    for (const f of files) {
-      try {
-        lidos.push(lerCurvaExcel(f.name, await readSheetRows(f)));
-      } catch (err) {
-        erros.push(errorText(err, `Não consegui ler "${f.name}".`));
-      }
-    }
-    setErrosExcel(erros);
-    // Mesmo filtro de novo substitui o anterior (Excel exportado de novo).
-    setCurvasExcel((atual) => [...atual.filter((a) => !lidos.some((l) => l.chave === a.chave)), ...lidos]);
-  };
-  const drop = useDropZone({ accept: '.xlsx,.xls', multiple: true, onFiles: (f) => void lerExcels(f) });
   const sistema = useDadosDoSistema(dataIso);
 
   const semanaIso = semanaAnterior ? addDaysIso(dataIso, -7) : dataIso;
@@ -66,9 +45,9 @@ export const RelatorioSemanalPage: React.FC = () => {
   const resultado = useMemo(
     () =>
       sistema.dados
-        ? relatorioDoSistema({ ...sistema.dados, dataIso, semana, boletos: boletos.ranking ?? undefined, curvasExcel })
+        ? relatorioDoSistema({ ...sistema.dados, dataIso, semana, boletos: boletos.ranking ?? undefined })
         : null,
-    [sistema.dados, dataIso, semana, boletos.ranking, curvasExcel]
+    [sistema.dados, dataIso, semana, boletos.ranking]
   );
   const relatorio = resultado?.relatorio;
   const temAlgo = Boolean(relatorio && (relatorio.grupos.length > 0 || relatorio.tecnico));
@@ -133,49 +112,6 @@ export const RelatorioSemanalPage: React.FC = () => {
         </label>
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
-          <FileSpreadsheet className="w-3.5 h-3.5" /> Curva (opcional): Excel da Curva Funil
-        </p>
-        <div
-          {...drop.zoneProps}
-          className={`rounded-xl border-2 border-dashed px-4 py-5 text-center text-xs cursor-pointer transition-colors ${
-            drop.dragging ? 'border-[#0052cc] bg-blue-50 text-[#0052cc]' : 'border-gray-200 text-slate-500 hover:border-slate-300'
-          }`}
-        >
-          <input {...drop.inputProps} />
-          Arraste aqui os Excel exportados da Curva Funil (Mat. Fin.), um por modalidade, ou clique para escolher.
-          <span className="block text-[10px] text-slate-400 mt-1">
-            Com eles a "Curva da semana" sai com todos os dias e a curva acumulada vai até o fim do ciclo. Sem eles, a
-            curva sai da importação diária.
-          </span>
-        </div>
-        {errosExcel.map((m, i) => (
-          <p key={i} className="flex items-start gap-2 text-xs text-red-600">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {m}
-          </p>
-        ))}
-        {curvasExcel.length > 0 && (
-          <ul className="space-y-1">
-            {curvasExcel.map((a) => (
-              <li key={a.chave} className="flex items-center gap-2 text-xs text-slate-700">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span className="font-semibold">{groupLabel(a.bu, a.period)}</span>
-                <span className="text-slate-500">· {a.modalidade} · {a.nome}</span>
-                <button
-                  type="button"
-                  onClick={() => setCurvasExcel((l) => l.filter((x) => x.chave !== a.chave))}
-                  className="ml-auto text-slate-400 hover:text-red-600 cursor-pointer"
-                  aria-label={`Tirar ${a.nome}`}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
       {(sistema.error || erroGeral || faltando.length > 0) && (
         <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-2">
           {[sistema.error, erroGeral].filter(Boolean).map((m, i) => (
@@ -216,8 +152,12 @@ export const RelatorioSemanalPage: React.FC = () => {
             <Etapa ok={Boolean(g.funil)} label={g.funil ? `Funil · ${ddmm(g.funil)}` : 'Funil · sem dado'} />
             <Etapa ok={Boolean(g.ranking)} label={g.ranking ? `Rank de unidades · ${ddmm(g.ranking)}` : 'Rank de unidades · sem dado'} />
             <Etapa
-              ok={g.diasCurva > 0}
-              label={g.curvaExcel ? `Curva · Excel (${g.curvaExcel.join(', ')})` : `Curva · ${g.diasCurva} dia(s) com dado`}
+              ok={Boolean(g.curvaMetas)}
+              label={
+                g.curvaMetas
+                  ? `Curva completa · metas importadas em ${ddmm(g.curvaMetas.importadoEm)} (${g.curvaMetas.modalidades.join(', ')})`
+                  : `Curva só da importação diária (${g.diasCurva} dia(s)) · importe a curva em Metas para o ciclo inteiro`
+              }
             />
           </div>
         ))}

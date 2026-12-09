@@ -7,7 +7,7 @@ import {
   curvaDoSistema, funilDoSistema, importacoesFaltando, rankingDoDetalhe, relatorioDoSistema,
   type ReportDetail, type Snapshot, type SnapshotStage,
 } from './fromSystem';
-import { curvaDoExcel, lerCurvaExcel } from './curvaExcel';
+import { curvaDoExcel, curvasDasMetas, type MetaDiaria } from './curvaMetas';
 import { bomDiaDoSistema } from '../bomDia';
 
 const snap = (
@@ -113,14 +113,14 @@ test('relatório do sistema: B.U. PRES. e B.U. DIG. com o período mais novo; t�
     },
   ];
   const r = relatorioDoSistema({ snaps, details, deadlines: {}, dataIso: '2026-12-09', semana: semanaDe('2026-12-09') });
-  assert.deepEqual(r.grupos.map((g) => g.curvaExcel), [null, null]);
+  assert.deepEqual(r.grupos.map((g) => g.curvaMetas), [null, null]);
   const comExcel = relatorioDoSistema({
     snaps, details, deadlines: {}, dataIso: '2026-12-09', semana: semanaDe('2026-12-09'),
-    curvasExcel: [lerCurvaExcel('e.xlsx', excelCurva('DIGITAL (BU) + EAD (MODALIDADE)', null, '2026.4', [[serial('2026-12-08'), 1, 2, 5]]))],
+    curvasMetas: curvas(metas('graduacao_ead', '2026.4', [['2026-12-08', 1, 2, 5]])),
   });
   assert.equal(comExcel.relatorio.grupos[0].curva?.fonte, undefined);
   assert.equal(comExcel.relatorio.grupos[1].curva?.fonte, 'excel');
-  assert.deepEqual(comExcel.grupos[1].curvaExcel, ['ead']);
+  assert.deepEqual(comExcel.grupos[1].curvaMetas, { modalidades: ['ead'], importadoEm: '2026-12-09' });
   assert.deepEqual(comExcel.relatorio.grupos[1].curva?.diaria.realizado, [{ date: '2026-12-08', value: 5 }]);
   assert.deepEqual(r.relatorio.grupos.map((g) => `${g.bu} ${g.period}`), ['pres 2027.1', 'dig 2026.4']);
   assert.equal(r.relatorio.grupos[0].ranking, undefined);
@@ -137,40 +137,32 @@ test('relatório do sistema: B.U. PRES. e B.U. DIG. com o período mais novo; t�
   assert.equal(tarde.relatorio.tecnico, undefined);
 });
 
-// Excel do "Exportar dados" do visual Curva Funil (uma modalidade por arquivo).
-const excelCurva = (incluidos: string, excluidos: string | null, period: string, linhas: unknown[][]) => [
-  [`Filtros aplicados:\nIncluídos (1) ${incluidos}\n${excluidos ? `Excluídos (2) ${excluidos}\n` : ''}ETAPA é MAT. FIN\nEscolha o sub eixo: é MODALIDADE\nP_ACAD é ${period}\nNOM_CAMPUS_PAI é R9 - TAQUARA\nEscolha o Eixo é MARCA`],
-  ['Data', 'ANTERIOR', 'META', 'REALIZADO'],
-  ...linhas,
-];
-const serial = (iso: string) => Date.parse(iso) / 86400000 + 25569;
+// Como a tela "Importar metas" grava: goal_imports (uma por modalidade) + goal_daily_data.
+const metas = (goal_group: string, period: string, linhas: [string, number | null, number | null, number | null][], id = goal_group) => ({
+  imp: { id, academic_period: period, goal_group, file_name: `${goal_group}.xlsx`, imported_at: '2026-12-09T10:00:00Z' },
+  dias: linhas.map(([reference_date, aa, target, actual]): MetaDiaria => ({ import_id: id, reference_date, aa, target, actual })),
+});
+const curvas = (...m: ReturnType<typeof metas>[]) => curvasDasMetas(m.map((x) => x.imp), m.flatMap((x) => x.dias));
 
-test('Excel da Curva Funil: BU, período e modalidade pelos filtros; soma das modalidades', () => {
-  const pres = lerCurvaExcel('data (11).xlsx', excelCurva(
-    'PRESENCIAL (BU)', 'PRESENCIAL (BU) + AO VIVO (MODALIDADE), PRESENCIAL (BU) + SEMIPRESENCIAL (MODALIDADE)', '2027.1',
-    [[serial('2026-12-07'), 2, 4.4, 6], [serial('2026-12-08'), 7, 12.2, null], [serial('2026-12-09'), 3, 6.1, null], [serial('2026-12-31'), 0, 1, null]],
-  ));
-  assert.deepEqual([pres.bu, pres.period, pres.modalidade], ['pres', '2027.1', 'presencial']);
-  assert.deepEqual(pres.dias[0], { date: '2026-12-07', aa: 2, meta: 4.4, real: 6 });
-  const semi = lerCurvaExcel('data (12).xlsx', excelCurva(
-    'PRESENCIAL (BU)', 'PRESENCIAL (BU) + AO VIVO (MODALIDADE), PRESENCIAL (BU) + PRESENCIAL (MODALIDADE)', '2027.1',
-    [[serial('2026-12-07'), 1, 1.6, 3], [serial('2026-12-08'), 3, 5.8, 4]],
-  ));
-  assert.equal(semi.modalidade, 'semipresencial');
-  const ead = lerCurvaExcel('data (14).xlsx', excelCurva('DIGITAL (BU) + EAD (MODALIDADE)', null, '2026.4', [[serial('2026-12-08'), 1, 1, 0]]));
-  assert.deepEqual([ead.bu, ead.period, ead.modalidade], ['dig', '2026.4', 'ead']);
-  assert.throws(() => lerCurvaExcel('x.xlsx', [['Data', 'Valor']]), /Curva Funil/);
-  assert.throws(() => lerCurvaExcel('i.xlsx', excelCurva('PRESENCIAL (BU)', null, '2027.1', []).map((l, i) => (i === 0 ? [String(l[0]).replace('MAT. FIN', 'INSC')] : l))), /etapa INSC/);
-
-  const c = curvaDoExcel([pres, semi], '2026-12-09', '2026-12-31')!;
+test('curva das metas importadas: soma das modalidades da BU, semana completa e ciclo inteiro', () => {
+  const lidas = curvas(
+    metas('graduacao_presencial', '2027.1', [['2026-12-07', 2, 4.4, 6], ['2026-12-08', 7, 12.2, null], ['2026-12-09', 3, 6.1, null], ['2026-12-31', 0, 1, null]]),
+    metas('graduacao_semipresencial', '2027.1', [['2026-12-07', 1, 1.6, 3], ['2026-12-08', 3, 5.8, 4]]),
+    metas('graduacao_ead', '2026.4', [['2026-12-08', 1, 1, 0]]),
+    metas('pos_digital', '2026.4', [['2026-12-08', 1, 1, 9]]),
+  );
+  assert.deepEqual(lidas.map((c) => [c.bu, c.period, c.modalidade, c.importadoEm]), [
+    ['pres', '2027.1', 'presencial', '2026-12-09'], ['pres', '2027.1', 'semipresencial', '2026-12-09'], ['dig', '2026.4', 'ead', '2026-12-09'],
+  ]);
+  const c = curvaDoExcel(lidas.slice(0, 2), '2026-12-09', '2026-12-31')!;
   // Meta e anterior em todos os dias; realizado até o último dia com venda antes da reunião (08/12), sem venda = 0.
   assert.deepEqual(c.diaria.meta.slice(0, 3), [{ date: '2026-12-07', value: 6 }, { date: '2026-12-08', value: 18 }, { date: '2026-12-09', value: 6 }]);
   assert.deepEqual(c.diaria.realizado, [{ date: '2026-12-07', value: 9 }, { date: '2026-12-08', value: 4 }]);
   assert.equal(c.acumulada.meta.at(-1)!.t, 1);
   assert.equal(Math.round(c.acumulada.meta.at(-1)!.value), 31);
   assert.equal(c.acumulada.realizado.at(-1)!.value, 13);
-  // Corte comum a todos os Excel: o EAD sem venda em 08/12 mostra 0, não branco.
-  assert.deepEqual(curvaDoExcel([ead], '2026-12-09', undefined, '2026-12-08')!.diaria.realizado, [{ date: '2026-12-08', value: 0 }]);
+  // Corte comum a todas as curvas: o EAD sem venda em 08/12 mostra 0, não branco.
+  assert.deepEqual(curvaDoExcel([lidas[2]], '2026-12-09', undefined, '2026-12-08')!.diaria.realizado, [{ date: '2026-12-08', value: 0 }]);
 });
 
 test('Bom Dia pelo sistema: linha M.FIN da BU (meta até a data, atual e meta final)', () => {

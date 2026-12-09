@@ -329,7 +329,7 @@ async function fillCurva(
   setText(
     shapeByName(doc, 'TextBox 31'),
     c.fonte === 'excel'
-      ? 'Fonte: Power BI · Curva Funil (Excel exportado) · campus R9 - Taquara'
+      ? 'Fonte: Power BI · Curva Funil (importação de metas do R9 Hub) · campus R9 - Taquara'
       : `${FONTE_SISTEMA} · dia sem importação fica em branco`,
   );
 
