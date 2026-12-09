@@ -12,6 +12,7 @@
 import { addDaysIso } from '../dates';
 import { daysBetween } from '../funnel';
 import { BU_ORDER, titleCase } from './labels';
+import { arquivosDaBu, corteDoExcel, curvaDoExcel, type CurvaExcel } from './curvaExcel';
 import type {
   BoletosRanking, Bu, BuGroup, CurvaData, CurvePoint, DayValue, FunilData, FunilRow, Num, RankingData,
   RankingRow, RelatorioData, TecnicoData, TecnicoRow,
@@ -48,6 +49,8 @@ export interface SistemaInput {
   /** Semana (7 dias) da tabela "Curva da semana". */
   semana: string[];
   boletos?: BoletosRanking;
+  /** Excel da Curva Funil soltos na tela: substituem a curva do sistema da mesma BU/período. */
+  curvasExcel?: CurvaExcel[];
 }
 
 /** De onde saiu cada parte, para a tela mostrar. */
@@ -61,6 +64,8 @@ export interface GrupoInfo {
   diasCurva: number;
   /** Importações que faltam para completar a semana mostrada (rodar com --data). */
   importacoesFaltando: string[];
+  /** Modalidades dos Excel usados na curva (null = curva do sistema). */
+  curvaExcel: string[] | null;
 }
 
 export interface SistemaResultado {
@@ -339,6 +344,12 @@ export function relatorioDoSistema(input: SistemaInput): SistemaResultado {
       ranking: (rankingOk && rankingDoDetalhe(rankingOk.data)) || undefined,
       curva: curvaDoSistema(snaps, cfg.groups, p.period, dataIso, deadlines[p.period]) ?? undefined,
     };
+    const excel = arquivosDaBu(input.curvasExcel ?? [], bu, p.period);
+    const doExcel = curvaDoExcel(excel, dataIso, deadlines[p.period], corteDoExcel(input.curvasExcel ?? [], dataIso));
+    if (doExcel) {
+      const acad = g.curva?.acad ?? { realizado: null, meta: null, pctMeta: null };
+      g.curva = { ...doExcel, acad, fonte: 'excel' };
+    }
     grupos.push(g);
     infos.push({
       bu,
@@ -346,7 +357,8 @@ export function relatorioDoSistema(input: SistemaInput): SistemaResultado {
       funil: g.funil ? p.date : null,
       ranking: g.ranking ? rankingOk!.reference_date : null,
       diasCurva: g.curva?.diaria.realizado.length ?? 0,
-      importacoesFaltando: importacoesFaltando(snaps, cfg.groups, p.period, semana, dataIso),
+      importacoesFaltando: doExcel ? [] : importacoesFaltando(snaps, cfg.groups, p.period, semana, dataIso),
+      curvaExcel: doExcel ? excel.map((a) => a.modalidade) : null,
     });
   }
 

@@ -326,7 +326,12 @@ async function fillCurva(
   const c = g.curva!;
   setText(shapeByName(doc, 'Title 1'), `CURVA ${BU_LABEL[g.bu]} ${shortPeriod(g.period)}`);
   setText(shapeByName(doc, 'TextBox 30'), textoAcad(c.acad));
-  setText(shapeByName(doc, 'TextBox 31'), `${FONTE_SISTEMA} · dia sem importação fica em branco`);
+  setText(
+    shapeByName(doc, 'TextBox 31'),
+    c.fonte === 'excel'
+      ? 'Fonte: Power BI · Curva Funil (Excel exportado) · campus R9 - Taquara'
+      : `${FONTE_SISTEMA} · dia sem importação fica em branco`,
+  );
 
   // Legenda sem AA-1: tira a bolinha e o texto e puxa as outras três para a esquerda.
   const aa1 = shapeByName(doc, 'Oval 4');
@@ -341,7 +346,7 @@ async function fillCurva(
   const aa = mapa(c.diaria.aa);
   const meta = mapa(c.diaria.meta);
   const real = mapa(c.diaria.realizado);
-  // Só dias com valor exato (importação do dia e do dia seguinte); os outros ficam em branco.
+  // Dia sem valor (sistema: falta importação; Excel: realizado ainda não fechado) fica em branco.
   const rows = tableRows(shapeByName(doc, 'Curva da semana'));
   opts.semana.forEach((dia, i) => {
     const cells = rowCells(rows[i + 1]);

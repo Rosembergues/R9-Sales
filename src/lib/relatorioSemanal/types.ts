@@ -75,6 +75,8 @@ export interface CurvaData {
   /** Curva acumulada de mat. financeiras (para o desenho do gráfico). */
   acumulada: CurvaAcumulada;
   acad: { realizado: Num; meta: Num; pctMeta: Num };
+  /** 'excel' = curva do Excel exportado do Power BI (dias completos e meta até o fim do ciclo). */
+  fonte?: 'sistema' | 'excel';
 }
 
 export interface TecnicoRow {
