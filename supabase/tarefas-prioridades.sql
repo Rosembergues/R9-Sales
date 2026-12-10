@@ -4,7 +4,7 @@
 -- Rode DEPOIS de tarefas-modelo.sql (passo 6) e acesso-autorizacao.sql (passo 5).
 --
 -- Antes, as prioridades (Urgente, Alta, Média, Baixa) e suas cores ficavam no código.
--- Agora ficam em tarefas_prioridades, editadas em Gestão → Prioridades das Tarefas:
+-- Agora ficam em tarefas_prioridades, editadas em Configurações → Prioridades das Tarefas:
 -- nome, cor, ordem e qual é a padrão das tarefas novas.
 --
 -- A gravação (salvar_prioridades_tarefas) troca a lista inteira de uma vez e:
@@ -22,7 +22,7 @@ create table if not exists public.tarefas_prioridades (
 );
 
 comment on table public.tarefas_prioridades is
-  'Prioridades das tarefas do Planejamento (Gestão → Prioridades das Tarefas): nome, cor, ordem e a padrão.';
+  'Prioridades das tarefas do Planejamento (Configurações → Prioridades das Tarefas): nome, cor, ordem e a padrão.';
 
 -- Só uma prioridade padrão.
 create unique index if not exists tarefas_prioridades_uma_padrao on public.tarefas_prioridades (padrao) where padrao;

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- R9 Hub · Períodos acadêmicos
 --   Cadastro único dos períodos (2026.4, 2027.1...), editado pelo admin em
---   Gestão → Períodos Acadêmicos: código, data limite e situação
+--   Configurações → Períodos Acadêmicos: código, data limite e situação
 --   ("em captação" ou "encerrado"). Substitui a tabela academic_period_deadlines.
 --
 --   - Copia as datas limite já cadastradas e cadastra os períodos que já têm
@@ -22,7 +22,7 @@ create table if not exists public.academic_periods (
 );
 
 comment on table public.academic_periods is
-  'Períodos acadêmicos (Gestão → Períodos Acadêmicos). is_active = em captação; closing_date = data limite do período.';
+  'Períodos acadêmicos (Configurações → Períodos Acadêmicos). is_active = em captação; closing_date = data limite do período.';
 
 alter table public.academic_periods enable row level security;
 drop policy if exists "Somente usuários autorizados" on public.academic_periods;

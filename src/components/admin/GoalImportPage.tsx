@@ -25,7 +25,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const bulkInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Períodos: cadastro (Gestão → Períodos Acadêmicos) + os que já têm importação. Abre no período padrão.
+  // Períodos: cadastro (Configurações → Períodos Acadêmicos) + os que já têm importação. Abre no período padrão.
   const [selectedPeriod, setSelectedPeriod] = useState<string>('');
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
   const [closedPeriods, setClosedPeriods] = useState<Set<string>>(new Set());
@@ -135,7 +135,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  /** "+ Outro": grava o período no cadastro (Gestão → Períodos Acadêmicos), em captação. */
+  /** "+ Outro": grava o período no cadastro (Configurações → Períodos Acadêmicos), em captação. */
   const handleAddPeriod = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = normalizePeriodCode(newPeriodInput);
@@ -153,7 +153,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
       }
       invalidateAcademicPeriods();
       setAvailablePeriods(prev => sortPeriodCodes([...prev, clean]));
-      setToast({ type: 'success', message: `Período ${clean} cadastrado. A data limite fica em Gestão → Períodos Acadêmicos.` });
+      setToast({ type: 'success', message: `Período ${clean} cadastrado. A data limite fica em Configurações → Períodos Acadêmicos.` });
     }
     setSelectedPeriod(clean);
     setNewPeriodInput('');
@@ -418,7 +418,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
               <button
                 onClick={() => setIsAddingPeriod(true)}
                 className="px-2 py-1 text-xs text-blue-600 hover:text-blue-800 font-bold hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                title="Cadastrar outro período acadêmico (fica em Gestão → Períodos Acadêmicos)"
+                title="Cadastrar outro período acadêmico (fica em Configurações → Períodos Acadêmicos)"
               >
                 + Outro
               </button>

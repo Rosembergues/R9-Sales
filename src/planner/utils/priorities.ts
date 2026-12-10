@@ -1,5 +1,5 @@
 /**
- * Prioridades das tarefas: cadastro em tarefas_prioridades (Gestão → Prioridades das Tarefas).
+ * Prioridades das tarefas: cadastro em tarefas_prioridades (Configurações → Prioridades das Tarefas).
  * Cada prioridade tem um tom da paleta abaixo, usado igual em todas as telas do Planejamento.
  * As classes ficam escritas por inteiro para o Tailwind encontrá-las no build.
  */

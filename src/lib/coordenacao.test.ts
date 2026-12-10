@@ -13,7 +13,7 @@ import {
 } from './coordenacao';
 import { montarZipPorCurso } from './coordenacaoZip';
 
-// Lista de exemplo (no sistema ela vem de Gestão → Cursos da Coordenação).
+// Lista de exemplo (no sistema ela vem de Configurações → Cursos da Coordenação).
 const CONFIG: ConfigCoordenacao = {
   fatorCrescimento: 1.2,
   cursos: [

@@ -1,5 +1,5 @@
 /**
- * Períodos acadêmicos (tabela academic_periods, editada em Gestão → Períodos Acadêmicos).
+ * Períodos acadêmicos (tabela academic_periods, editada em Configurações → Períodos Acadêmicos).
  * Regras sem tela: formato do código, ordem e qual período é o padrão.
  */
 

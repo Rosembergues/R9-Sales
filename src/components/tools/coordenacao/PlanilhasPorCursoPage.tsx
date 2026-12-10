@@ -34,10 +34,10 @@ export const PlanilhasPorCursoPage: React.FC = () => {
   const [trancados, setTrancados] = useState<Slot<Trancados>>(emptySlot);
   const [zipping, setZipping] = useState(false);
   const [zipError, setZipError] = useState<string | null>(null);
-  // Períodos aceitos = os em captação no cadastro (Gestão → Períodos Acadêmicos).
+  // Períodos aceitos = os em captação no cadastro (Configurações → Períodos Acadêmicos).
   const academic = useAcademicPeriods();
   const periodosAtivos = activePeriodCodes(academic.periods);
-  // Cursos cadastrados em Gestão → Cursos da Coordenação (a ordem é a das pastas no .zip).
+  // Cursos cadastrados em Configurações → Cursos da Coordenação (a ordem é a das pastas no .zip).
   const config = useCoordenacaoCursos();
   const cursos = config.cursos.map((c) => c.curso);
   const nCursos = cursos.length || '…';
@@ -102,7 +102,7 @@ export const PlanilhasPorCursoPage: React.FC = () => {
         </div>
         <p className="text-xs text-slate-500 mt-1.5 max-w-2xl">
           Envie o relatório de Classificados e o de Trancados/Abandono. O sistema aplica os filtros e gera um .zip com
-          uma pasta para cada um dos {nCursos} cursos (cadastrados em Gestão → Cursos da Coordenação), contendo Inscritos, Trancados Adimplentes e Trancados Inadimplentes.
+          uma pasta para cada um dos {nCursos} cursos (cadastrados em Configurações → Cursos da Coordenação), contendo Inscritos, Trancados Adimplentes e Trancados Inadimplentes.
         </p>
       </div>
 
@@ -133,7 +133,7 @@ export const PlanilhasPorCursoPage: React.FC = () => {
           {classificados.error && <ErrorBox msg={classificados.error} />}
           <Rules>
             Período {academic.loading ? '…' : periodosAtivos.length ? periodosAtivos.join(' e ') : <b className="text-amber-700">nenhum em captação</b>}{' '}
-            (em captação em Gestão → Períodos Acadêmicos) · Turno {TURNOS_CLASSIFICADOS.join(' e ')} · Fase{' '}
+            (em captação em Configurações → Períodos Acadêmicos) · Turno {TURNOS_CLASSIFICADOS.join(' e ')} · Fase{' '}
             {FASES_CLASSIFICADOS.join(' e ')} · Valor Pago vazio · Exporta as colunas de Período Acadêmico até Forma
             de Ingresso.
           </Rules>

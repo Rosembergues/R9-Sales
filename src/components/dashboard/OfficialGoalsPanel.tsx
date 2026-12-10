@@ -28,7 +28,7 @@ const METHOD_TILES: { key: string; label: string; detail?: string; groups: strin
 
 type Status = 'good' | 'warning' | 'critical' | 'none';
 const STATUS_DA_FAIXA = { verde: 'good', amarelo: 'warning', vermelho: 'critical' } as const;
-/** Status pelo % atingido; faixas em Gestão → Limites e Alertas (padrão 100% e 90%). */
+/** Status pelo % atingido; faixas em Configurações → Limites e Alertas (padrão 100% e 90%). */
 export const statusOf = (attainment: number | null, faixa: FaixaCor = limitesAtuais().home): Status =>
   attainment === null ? 'none' : STATUS_DA_FAIXA[faixaDoPercentual(attainment, faixa)];
 
@@ -65,7 +65,7 @@ export const VsAA: React.FC<{ actual: number; aa: number }> = ({ actual, aa }) =
 interface Props {
   cycles: CycleProgress[];
   dataDate: string;
-  /** Data limite de cada período (academic_periods: Gestão → Períodos Acadêmicos ou Desempenho). */
+  /** Data limite de cada período (academic_periods: Configurações → Períodos Acadêmicos ou Desempenho). */
   deadlines: Record<string, string>;
   lastImportAt: string | null;
   loading: boolean;

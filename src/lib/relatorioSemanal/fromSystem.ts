@@ -84,7 +84,7 @@ export const BU_CONFIG: Record<Bu, { groups: string[]; ranking: string }> = {
   dig: { groups: gruposDoFunil('bu_digital'), ranking: 'bu_digital' },
 };
 const TECNICO_GROUP = 'tecnico_presencial';
-/** Importação mais velha que isso (antes da data da reunião) não entra; Gestão → Limites e Alertas (padrão 7). */
+/** Importação mais velha que isso (antes da data da reunião) não entra; Configurações → Limites e Alertas (padrão 7). */
 export const maxAtrasoDias = () => limitesAtuais().atrasoRelatorioDias;
 
 // ---------------------------------------------------------------------------

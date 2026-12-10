@@ -2,7 +2,7 @@
 -- R9 Hub · Cursos da Coordenação
 --   Cadastro dos cursos acompanhados pelas ferramentas da Coordenação
 --   (Desempenho de Cursos x Meta e Planilhas por Curso), editado pelo admin em
---   Gestão → Cursos da Coordenação: nome do curso (como vem nas planilhas),
+--   Configurações → Cursos da Coordenação: nome do curso (como vem nas planilhas),
 --   coordenador, meta de fechamento e ordem na arte.
 --   Também cria app_settings, configurações gerais do sistema (chave → valor),
 --   com o crescimento sobre o ano anterior usado na Meta Dia (padrão 1,2).
@@ -55,7 +55,7 @@ create table if not exists public.coordenacao_cursos (
 );
 
 comment on table public.coordenacao_cursos is
-  'Cursos da Coordenação (Gestão → Cursos da Coordenação): coordenador, meta de fechamento e ordem na arte.';
+  'Cursos da Coordenação (Configurações → Cursos da Coordenação): coordenador, meta de fechamento e ordem na arte.';
 
 alter table public.coordenacao_cursos enable row level security;
 drop policy if exists "Somente usuários autorizados" on public.coordenacao_cursos;

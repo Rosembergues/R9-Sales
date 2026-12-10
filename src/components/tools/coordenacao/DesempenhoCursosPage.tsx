@@ -17,7 +17,7 @@ export const DesempenhoCursosPage: React.FC = () => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
-  // Cursos, coordenadores, metas e crescimento: Gestão → Cursos da Coordenação.
+  // Cursos, coordenadores, metas e crescimento: Configurações → Cursos da Coordenação.
   const config = useCoordenacaoCursos();
   const nCursos = config.cursos.length;
   const fatorTexto = String(Math.round(config.fatorCrescimento * 1000) / 1000).replace('.', ',');
@@ -98,7 +98,7 @@ export const DesempenhoCursosPage: React.FC = () => {
         <div className="rounded-xl bg-teal-50/70 border border-teal-100 px-3.5 py-2.5 text-[11px] text-slate-600 flex gap-2">
           <Info className="w-3.5 h-3.5 text-teal-700 shrink-0 mt-0.5" />
           <span>
-            Usa o 3º grupo de colunas da planilha. Meta Fech: a meta de fechamento cadastrada em Gestão → Cursos da
+            Usa o 3º grupo de colunas da planilha. Meta Fech: a meta de fechamento cadastrada em Configurações → Cursos da
             Coordenação (sem ela, a META FECH da planilha). Meta Dia: forecast pela curva do ano anterior — o que o curso
             tinha feito nesta mesma data no ciclo passado (coluna AA) × {fatorTexto}. % Meta Dia = Atual ÷ Meta Dia, com
             metas arredondadas. Verde ≥ 100% · Amarelo ≥ 80% · Vermelho &lt; 80% · "—" quando não há meta.

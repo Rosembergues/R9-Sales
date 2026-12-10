@@ -10,7 +10,7 @@ const LARGURAS_TRANCADOS = [18, 34, 18, 36, 22, 32, 38, 24, 20, 22];
 
 /**
  * Monta o .zip com uma pasta por curso: Inscritos, Trancados Adimplentes e Trancados Inadimplentes.
- * `cursos` = cursos cadastrados (Gestão → Cursos da Coordenação), na ordem da lista.
+ * `cursos` = cursos cadastrados (Configurações → Cursos da Coordenação), na ordem da lista.
  */
 export function montarZipPorCurso(classificados: Classificados | null, trancados: Trancados | null, cursos: string[]): Uint8Array {
   const arquivos: Record<string, [Uint8Array, { level: 0 }]> = {};

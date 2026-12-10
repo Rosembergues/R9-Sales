@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useSales } from '../../context/SalesContext';
-import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator, CalendarRange, GraduationCap, Flag, Gauge } from 'lucide-react';
+import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator, CalendarRange, GraduationCap, Flag, Gauge, Settings } from 'lucide-react';
 import { HomeDashboard } from './HomeDashboard';
 import { getTodayBrDate, getSaleDateBr } from '../../lib/salesMapper';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -82,9 +82,16 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
     '/ferramentas/relatorio-semanal': { tab: 'ferramentas_relatorio_semanal', plannerSection: 'calendar' },
     '/ferramentas/coordenacao/desempenho': { tab: 'ferramentas_coord_desempenho', plannerSection: 'calendar' },
     '/ferramentas/coordenacao/planilhas': { tab: 'ferramentas_coord_planilhas', plannerSection: 'calendar' },
+    '/configuracoes/equipe': { tab: 'equipe', plannerSection: 'calendar' },
     '/gestao/equipe': { tab: 'equipe', plannerSection: 'calendar' },
     '/gestao/metas': { tab: 'metas', plannerSection: 'calendar' },
     '/gestao/importar-metas': { tab: 'metas_importacao', plannerSection: 'calendar' },
+    '/configuracoes/periodos': { tab: 'periodos', plannerSection: 'calendar' },
+    '/configuracoes/cursos-coordenacao': { tab: 'coordenacao_cursos', plannerSection: 'calendar' },
+    '/configuracoes/prioridades-tarefas': { tab: 'prioridades_tarefas', plannerSection: 'calendar' },
+    '/configuracoes/limites': { tab: 'limites', plannerSection: 'calendar' },
+    '/configuracoes/tags': { tab: 'planner', plannerSection: 'tags' },
+    // Endereços antigos (antes da seção Configurações) continuam abrindo a tela.
     '/gestao/periodos': { tab: 'periodos', plannerSection: 'calendar' },
     '/gestao/cursos-coordenacao': { tab: 'coordenacao_cursos', plannerSection: 'calendar' },
     '/gestao/prioridades-tarefas': { tab: 'prioridades_tarefas', plannerSection: 'calendar' },
@@ -94,10 +101,17 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
   return routes[normalizedPath] ?? { tab: 'home', plannerSection: 'calendar' };
 };
 
+/** Telas da seção Configurações (só admin). Gerenciar Tags também fica lá (planner + tags). */
+const CONFIG_TABS: DashboardTab[] = ['equipe', 'periodos', 'coordenacao_cursos', 'prioridades_tarefas', 'limites'];
+const isConfigScreen = (tab: DashboardTab, plannerSection: PlannerSection) =>
+  CONFIG_TABS.includes(tab) || (tab === 'planner' && plannerSection === 'tags');
+/** Telas da seção Gestão de Metas (só admin). */
+const GESTAO_TABS: DashboardTab[] = ['metas', 'metas_importacao'];
+
 const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
   if (tab === 'planner_summary') return '/rotina/balanco';
   if (tab === 'planner') {
-    if (plannerSection === 'tags') return '/gestao/tags';
+    if (plannerSection === 'tags') return '/configuracoes/tags';
     return {
       calendar: '/rotina/calendario',
       queue: '/rotina/fila',
@@ -118,13 +132,13 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
     ferramentas_relatorio_semanal: '/ferramentas/relatorio-semanal',
     ferramentas_coord_desempenho: '/ferramentas/coordenacao/desempenho',
     ferramentas_coord_planilhas: '/ferramentas/coordenacao/planilhas',
-    equipe: '/gestao/equipe',
+    equipe: '/configuracoes/equipe',
     metas: '/gestao/metas',
     metas_importacao: '/gestao/importar-metas',
-    periodos: '/gestao/periodos',
-    coordenacao_cursos: '/gestao/cursos-coordenacao',
-    prioridades_tarefas: '/gestao/prioridades-tarefas',
-    limites: '/gestao/limites',
+    periodos: '/configuracoes/periodos',
+    coordenacao_cursos: '/configuracoes/cursos-coordenacao',
+    prioridades_tarefas: '/configuracoes/prioridades-tarefas',
+    limites: '/configuracoes/limites',
   };
   return paths[tab];
 };
@@ -148,7 +162,8 @@ export const R9Dashboard: React.FC = () => {
   const [isPlannerMenuOpen, setIsPlannerMenuOpen] = useState(() => readDashboardRoute().tab === 'planner' || readDashboardRoute().tab === 'planner_summary');
   const [isSalesMenuOpen, setIsSalesMenuOpen] = useState(() => window.location.pathname.startsWith('/vendas/'));
   const [isPerformanceMenuOpen, setIsPerformanceMenuOpen] = useState(() => window.location.pathname.startsWith('/resultados/'));
-  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(() => window.location.pathname.startsWith('/gestao/'));
+  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(() => GESTAO_TABS.includes(readDashboardRoute().tab));
+  const [isConfigMenuOpen, setIsConfigMenuOpen] = useState(() => isConfigScreen(readDashboardRoute().tab, readDashboardRoute().plannerSection));
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(() => window.location.pathname.startsWith('/ferramentas/'));
   const [plannerSection, setPlannerSection] = useState<PlannerSection>(() => readDashboardRoute().plannerSection);
   const [showNewSaleModal, setShowNewSaleModal] = useState(false);
@@ -177,7 +192,8 @@ export const R9Dashboard: React.FC = () => {
     if (activeTab === 'planner' || activeTab === 'planner_summary') setIsPlannerMenuOpen(true);
     if (activeTab === 'resumo' || activeTab === 'rank_semanal') setIsPerformanceMenuOpen(true);
     if (activeTab.startsWith('ferramentas_') || activeTab === 'comparador_precos' || activeTab === 'mensagens') setIsToolsMenuOpen(true);
-    if (isActualAdmin && viewRole === 'admin' && (activeTab === 'equipe' || activeTab === 'metas' || activeTab === 'metas_importacao' || activeTab === 'periodos' || activeTab === 'coordenacao_cursos' || activeTab === 'prioridades_tarefas' || activeTab === 'limites' || (activeTab === 'planner' && plannerSection === 'tags'))) setIsAdminMenuOpen(true);
+    if (isActualAdmin && viewRole === 'admin' && GESTAO_TABS.includes(activeTab)) setIsAdminMenuOpen(true);
+    if (isActualAdmin && viewRole === 'admin' && isConfigScreen(activeTab, plannerSection)) setIsConfigMenuOpen(true);
   }, [activeTab, plannerSection, isActualAdmin, viewRole]);
 
   useEffect(() => {
@@ -192,7 +208,7 @@ export const R9Dashboard: React.FC = () => {
 
   // Proteção: quem não é admin (ou está no modo consultor) não vê o Gerenciar Equipe
   useEffect(() => {
-    if ((!isActualAdmin || viewRole === 'membro') && (activeTab === 'equipe' || activeTab === 'metas' || activeTab === 'metas_importacao' || activeTab === 'periodos' || activeTab === 'coordenacao_cursos' || activeTab === 'prioridades_tarefas' || activeTab === 'limites' || (activeTab === 'planner' && plannerSection === 'tags'))) {
+    if ((!isActualAdmin || viewRole === 'membro') && (GESTAO_TABS.includes(activeTab) || isConfigScreen(activeTab, plannerSection))) {
       setActiveTab('home');
       setPlannerSection('calendar');
     }
@@ -345,7 +361,8 @@ export const R9Dashboard: React.FC = () => {
                 <button onClick={() => setActiveTab('resumo')} title="Resultados" aria-label="Resultados" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><TrendingUp className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('ferramentas_consulta_precos')} title="Consulta de Preços" aria-label="Consulta de Preços" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${activeTab === 'ferramentas_consulta_precos' ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><Calculator className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('ferramentas_bom_dia')} title="Ferramentas" aria-label="Ferramentas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Wrench className="w-4 h-4" /></button>
-                {isActualAdmin && viewRole === 'admin' && <button onClick={() => setActiveTab('equipe')} title="Gestão" aria-label="Gestão" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Shield className="w-4 h-4" /></button>}
+                {isActualAdmin && viewRole === 'admin' && <button onClick={() => setActiveTab('metas')} title="Gestão de Metas" aria-label="Gestão de Metas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Shield className="w-4 h-4" /></button>}
+                {isActualAdmin && viewRole === 'admin' && <button onClick={() => setActiveTab('periodos')} title="Configurações" aria-label="Configurações" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${isConfigScreen(activeTab, plannerSection) ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><Settings className="w-4 h-4" /></button>}
               </div>
             )}
 
@@ -589,47 +606,18 @@ export const R9Dashboard: React.FC = () => {
                   onClick={() => setIsAdminMenuOpen((open) => !open)}
                   aria-expanded={isAdminMenuOpen}
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                    ['equipe', 'metas', 'metas_importacao', 'periodos', 'coordenacao_cursos', 'prioridades_tarefas', 'limites'].includes(activeTab) || (activeTab === 'planner' && plannerSection === 'tags')
+                    GESTAO_TABS.includes(activeTab)
                       ? 'bg-blue-500/15 text-blue-200 font-semibold'
                       : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
                     <Shield className="w-3.5 h-3.5 text-blue-300" />
-                    <span>Gestão</span>
-                    {pendingProfiles.length > 0 && (
-                      <span className="text-[10px] font-bold text-amber-950 bg-amber-400 rounded-full px-1.5 min-w-[18px] text-center" title="Cadastros aguardando autorização">
-                        {pendingProfiles.length}
-                      </span>
-                    )}
+                    <span>Gestão de Metas</span>
                   </span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isAdminMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {isAdminMenuOpen && <div className="ml-3 pl-2 border-l border-slate-700/80 space-y-1 py-1">
-                <button
-                  id="nav-gerenciar-equipe"
-                  onClick={() => setActiveTab('equipe')}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                    activeTab === 'equipe'
-                      ? 'bg-blue-500/15 text-blue-200 font-semibold'
-                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Users className="w-3.5 h-3.5 text-blue-600" />
-                    <span className="whitespace-nowrap">Gerenciar Equipe</span>
-                  </div>
-                  {pendingProfiles.length > 0 ? (
-                    <span className="text-[10px] font-bold text-amber-950 bg-amber-400 px-1.5 py-0.5 rounded" title="Cadastros aguardando autorização">
-                      {pendingProfiles.length} pendente{pendingProfiles.length > 1 ? 's' : ''}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-medium text-purple-200 bg-purple-500/10 border border-purple-500/20 px-1.5 py-0.5 rounded">
-                      perfis
-                    </span>
-                  )}
-                </button>
-
                 <button
                   id="nav-gerenciar-metas"
                   onClick={() => setActiveTab('metas')}
@@ -664,6 +652,59 @@ export const R9Dashboard: React.FC = () => {
                   <span className="text-[10px] font-medium text-emerald-200 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
                     arquivos
                   </span>
+                </button>
+
+
+                </div>}
+              </div>
+            )}
+
+            {isActualAdmin && viewRole === 'admin' && !isSidebarCollapsed && (
+              <div className="space-y-1 pt-2">
+                <button
+                  id="nav-configuracoes-section"
+                  onClick={() => setIsConfigMenuOpen((open) => !open)}
+                  aria-expanded={isConfigMenuOpen}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                    isConfigScreen(activeTab, plannerSection)
+                      ? 'bg-blue-500/15 text-blue-200 font-semibold'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Settings className="w-3.5 h-3.5 text-slate-300" />
+                    <span>Configurações</span>
+                    {pendingProfiles.length > 0 && (
+                      <span className="text-[10px] font-bold text-amber-950 bg-amber-400 rounded-full px-1.5 min-w-[18px] text-center" title="Cadastros aguardando autorização">
+                        {pendingProfiles.length}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isConfigMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {isConfigMenuOpen && <div className="ml-3 pl-2 border-l border-slate-700/80 space-y-1 py-1">
+                <button
+                  id="nav-gerenciar-equipe"
+                  onClick={() => setActiveTab('equipe')}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                    activeTab === 'equipe'
+                      ? 'bg-blue-500/15 text-blue-200 font-semibold'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Users className="w-3.5 h-3.5 text-blue-600" />
+                    <span className="whitespace-nowrap">Gerenciar Equipe</span>
+                  </div>
+                  {pendingProfiles.length > 0 ? (
+                    <span className="text-[10px] font-bold text-amber-950 bg-amber-400 px-1.5 py-0.5 rounded" title="Cadastros aguardando autorização">
+                      {pendingProfiles.length} pendente{pendingProfiles.length > 1 ? 's' : ''}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-medium text-purple-200 bg-purple-500/10 border border-purple-500/20 px-1.5 py-0.5 rounded">
+                      perfis
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -710,7 +751,6 @@ export const R9Dashboard: React.FC = () => {
                   <Tag className="w-3.5 h-3.5 text-blue-300" />
                   <span className="whitespace-nowrap">Gerenciar Tags</span>
                 </button>
-
                 </div>}
               </div>
             )}

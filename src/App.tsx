@@ -13,7 +13,7 @@ import { LocalSyncEngine } from './lib/localCache';
 const MainLayout: React.FC = () => {
   const { currentUser, loading, signOut, isPasswordRecovery } = useAuth();
 
-  // Limites do site (Gestão → Limites e Alertas); lidos do banco depois do login.
+  // Limites do site (Configurações → Limites e Alertas); lidos do banco depois do login.
   const limites = useLimites(Boolean(currentUser));
 
   // Callback de encerramento por inatividade (padrão 3 horas)

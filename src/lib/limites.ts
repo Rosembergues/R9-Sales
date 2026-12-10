@@ -1,5 +1,5 @@
 /**
- * Limites e regras que o admin pode trocar pelo site (Gestão → Limites e Alertas),
+ * Limites e regras que o admin pode trocar pelo site (Configurações → Limites e Alertas),
  * gravados em app_settings com a chave `limites`. Sem nada gravado, valem os padrões.
  *
  * As funções de cor/status leem `limitesAtuais()`, que o hook useLimites atualiza ao

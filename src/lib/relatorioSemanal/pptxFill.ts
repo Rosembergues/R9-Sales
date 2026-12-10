@@ -45,7 +45,7 @@ export const fmtPct = (v: Num) => (v === null ? VAZIO : `${Math.round(v)}%`);
 export const fmtPct1 = (v: Num) => (v === null ? VAZIO : `${v.toFixed(1).replace('.', ',')}%`);
 export const fmtDec1 = (v: Num) => (v === null ? VAZIO : v.toFixed(1).replace('.', ','));
 
-/** Verde, âmbar ou vermelho pelo % da meta; faixas em Gestão → Limites e Alertas (padrão 100% e 80%). */
+/** Verde, âmbar ou vermelho pelo % da meta; faixas em Configurações → Limites e Alertas (padrão 100% e 80%). */
 export const corDaMeta = (pct: number, faixa: FaixaCor = limitesAtuais().relatorio) =>
   ({ verde: COR.verde, amarelo: COR.ambar, vermelho: COR.vermelho })[faixaDoPercentual(pct, faixa)];
 const corDoSinal = (v: Num, neutra: string) => (v === null || v === 0 ? neutra : v > 0 ? COR.verde : COR.vermelho);

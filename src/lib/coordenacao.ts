@@ -9,7 +9,7 @@ export type Row = unknown[];
 
 /**
  * Um curso acompanhado pela Coordenação (tabela coordenacao_cursos, editada em
- * Gestão → Cursos da Coordenação). A ordem da lista é a ordem das linhas na arte.
+ * Configurações → Cursos da Coordenação). A ordem da lista é a ordem das linhas na arte.
  */
 export interface CursoCoordenacao {
   /** Nome como vem nas planilhas (comparado sem acento e sem caixa). Também é o nome da pasta no .zip. */
@@ -93,7 +93,7 @@ export interface Desempenho {
   ausentes: string[];
 }
 
-/** Cor pelo % atingido (fração: 1 = 100%); faixas em Gestão → Limites e Alertas (padrão 100% e 80%). */
+/** Cor pelo % atingido (fração: 1 = 100%); faixas em Configurações → Limites e Alertas (padrão 100% e 80%). */
 export const corDoPercentual = (pct: number | null, faixa: FaixaCor = limitesAtuais().coordenacao): CorDesempenho =>
   pct === null ? 'sem_meta' : faixaDoPercentual(Math.round(pct * 10000) / 100, faixa);
 
@@ -135,7 +135,7 @@ function lerIndicadores(rows: Row[], grupo = 3) {
 }
 
 export function montarDesempenho(rows: Row[], config: ConfigCoordenacao): Desempenho {
-  if (!config.cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Gestão → Cursos da Coordenação.');
+  if (!config.cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Configurações → Cursos da Coordenação.');
   const dados = lerIndicadores(rows);
   const ausentes: string[] = [];
   const total = { metaDia: 0, atual: 0, metaFech: 0, pct: null as number | null };
@@ -196,13 +196,13 @@ function indicePorNome(header: string[], nome: string, arquivo: string) {
 }
 
 /**
- * `periodos` = períodos em captação do cadastro (Gestão → Períodos Acadêmicos).
+ * `periodos` = períodos em captação do cadastro (Configurações → Períodos Acadêmicos).
  * Só os inscritos desses períodos entram nas planilhas.
  */
 export function filtrarClassificados(rows: Row[], periodos: string[], cursos: string[]) {
-  if (!cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Gestão → Cursos da Coordenação.');
+  if (!cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Configurações → Cursos da Coordenação.');
   if (!periodos.length) {
-    throw new Error('Nenhum período acadêmico em captação. Cadastre ou reabra um em Gestão → Períodos Acadêmicos.');
+    throw new Error('Nenhum período acadêmico em captação. Cadastre ou reabra um em Configurações → Períodos Acadêmicos.');
   }
   const headerIdx = rows.slice(0, 100).findIndex((r) => r.some((c) => normalizar(c) === 'PERIODO ACADEMICO'));
   if (headerIdx < 0) {
@@ -260,7 +260,7 @@ export function paraData(valor: unknown): unknown {
 }
 
 export function separarTrancados(rows: Row[], cursos: string[]) {
-  if (!cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Gestão → Cursos da Coordenação.');
+  if (!cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Configurações → Cursos da Coordenação.');
   const headerIdx = rows.slice(0, 20).findIndex((r) => r.some((c) => normalizar(c) === 'COD_MATRICULA'));
   if (headerIdx < 0) throw new Error('Não encontrei a coluna "COD_MATRICULA". Verifique se é o relatório de Trancados.');
   const header = rows[headerIdx].map(normalizar);

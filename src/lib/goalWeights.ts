@@ -6,7 +6,7 @@ import type { DatabaseGoalRecord } from '../types';
 import type { GoalDailyRow, GoalImportRow, GoalWeightRow } from './dbTypes';
 import { AcademicPeriodRow, MISSING_TABLE_MESSAGE, defaultPeriodCode, isMissingPeriodsTable } from './academicPeriods';
 
-export const NO_PERIOD_MESSAGE = 'Nenhum período acadêmico em captação. Cadastre um em Gestão → Períodos Acadêmicos.';
+export const NO_PERIOD_MESSAGE = 'Nenhum período acadêmico em captação. Cadastre um em Configurações → Períodos Acadêmicos.';
 
 /** Período padrão do cadastro (o mais antigo em captação), usado quando a semana/mês ainda não tem ciclo. */
 export async function fetchDefaultAcademicPeriod(): Promise<string> {
