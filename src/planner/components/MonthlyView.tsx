@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Plus, AlertCircle } from 'lucide-react';
 import { Task, TeamMember, UserRole } from '../types.ts';
 import { MonthDayCell, WEEKDAYS_SHORT_PT, getTodayISO } from '../utils/dateUtils.ts';
+import { usePrioridadesTarefas } from '../../hooks/usePrioridadesTarefas';
+import { priorityStyle } from '../utils/priorities.ts';
 
 interface MonthlyViewProps {
   monthCells: MonthDayCell[];
@@ -32,24 +34,13 @@ export default function MonthlyView({
   canManageTask,
 }: MonthlyViewProps) {
   const isAdmin = userRole === 'admin';
+  const { prioridades } = usePrioridadesTarefas();
   const canDrag = (task: Task) => isAdmin || Boolean(canManageTask?.(task));
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const overdueTasks = tasks.filter((task) => task.scheduledDate && task.scheduledDate < todayISO && task.status !== 'concluida');
 
-  const getPriorityDot = (priority: string) => {
-    switch (priority) {
-      case 'Urgente':
-        return 'bg-rose-500';
-      case 'Alta':
-        return 'bg-amber-500';
-      case 'Média':
-        return 'bg-blue-500';
-      case 'Baixa':
-      default:
-        return 'bg-zinc-300';
-    }
-  };
+  const getPriorityDot = (priority: string) => priorityStyle(prioridades, priority).dot;
 
   return (
     <div className="h-full w-full p-3 sm:p-4 md:p-5 overflow-y-auto bg-[#f8f9fa]/90 flex flex-col select-none">

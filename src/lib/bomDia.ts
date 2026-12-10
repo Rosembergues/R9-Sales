@@ -17,7 +17,7 @@ const BU_DO_SISTEMA: Record<BusinessUnit, Bu> = { presencial: 'pres', digital: '
 
 /**
  * Linha M.FIN do "Funil de Captação - Sava" de cada BU, pelo que a importação diária
- * gravou: BU Presencial = Presencial + Semi + Ao Vivo; BU Digital = EAD (o funil da BU
+ * gravou (composição em businessUnits.ts): BU Presencial = Presencial + Semi + Ao Vivo; BU Digital = EAD (o funil da BU
  * Digital, que já inclui o FLEX). Usa o período e a importação mais recentes até `dataIso`.
  * Meta do dia = META até a data; Realizado = ATUAL; Meta final = META da coluna de metas finais.
  */

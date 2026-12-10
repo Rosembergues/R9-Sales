@@ -6,13 +6,17 @@ import { PendingApprovalPage } from './components/auth/PendingApprovalPage';
 import { ResetPasswordPage } from './components/auth/ResetPasswordPage';
 import { hasApprovedAccess } from './types';
 import { R9Dashboard } from './components/dashboard/R9Dashboard';
-import { useIdleTimeout, THREE_HOURS_MS } from './hooks/useIdleTimeout';
+import { useIdleTimeout } from './hooks/useIdleTimeout';
+import { useLimites } from './hooks/useLimites';
 import { LocalSyncEngine } from './lib/localCache';
 
 const MainLayout: React.FC = () => {
   const { currentUser, loading, signOut, isPasswordRecovery } = useAuth();
 
-  // Callback de encerramento por inatividade de 3 horas
+  // Limites do site (Gestão → Limites e Alertas); lidos do banco depois do login.
+  const limites = useLimites(Boolean(currentUser));
+
+  // Callback de encerramento por inatividade (padrão 3 horas)
   const handleIdleLogout = useCallback(async () => {
     try {
       // 1. Limpeza de estado local
@@ -33,7 +37,7 @@ const MainLayout: React.FC = () => {
   // Bloqueio por inatividade ativo durante toda a sessão autenticada do usuário
   useIdleTimeout({
     enabled: Boolean(currentUser),
-    timeoutMs: THREE_HOURS_MS,
+    timeoutMs: limites.logoutHoras * 60 * 60 * 1000,
     onIdle: handleIdleLogout,
   });
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { formatFieldValue } from '../utils/customFields.ts';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Download, Search, Users } from 'lucide-react';
 import { Task, TaskModel, TeamMember } from '../types.ts';
 import { formatISO, formatWeekInterval, getWeekDates } from '../utils/dateUtils.ts';
@@ -326,7 +327,7 @@ export default function WeeklyBalanceView({ tasks, models, teamMembers, todayDat
                                   .slice()
                                   .sort((a, b) => a.scheduledDate!.localeCompare(b.scheduledDate!))
                                   .map((t) => {
-                                    const numericFields = (t.customFields ?? []).filter((f) => f.type === 'number' || f.type === 'text');
+                                    const formFields = t.customFields ?? [];
                                     return (
                                       <div key={t.id} className="bg-white rounded-xl border border-slate-200 p-3">
                                         <div className="flex items-center justify-between gap-2 mb-2">
@@ -339,9 +340,9 @@ export default function WeeklyBalanceView({ tasks, models, teamMembers, todayDat
                                           {assigneesOf(t).map((uid) => {
                                             const ok = personDone(t, uid);
                                             const sub = t.userSubmissions?.[uid];
-                                            const vals = numericFields
-                                              .map((f) => ({ label: f.label, v: sub?.values?.[f.id] }))
-                                              .filter((x) => x.v !== undefined && x.v !== '');
+                                            const vals = formFields
+                                              .map((f) => ({ label: f.label, v: formatFieldValue(f, sub?.values?.[f.id]) }))
+                                              .filter((x) => x.v !== '');
                                             return (
                                               <div key={uid} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${ok ? 'border-emerald-200 bg-emerald-50/50' : t.scheduledDate! < todayIso ? 'border-red-200 bg-red-50/40' : 'border-slate-200'}`}>
                                                 <Avatar id={uid} />

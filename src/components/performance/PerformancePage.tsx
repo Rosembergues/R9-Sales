@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, CalendarClock, Database, Pencil, Save, ShoppingCart, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useExcelGoals } from '../../hooks/useExcelGoals';
-import { invalidatePeriodDeadlines } from '../../hooks/usePeriodDeadlines';
+import { invalidateAcademicPeriods } from '../../hooks/useAcademicPeriods';
+import { MISSING_TABLE_MESSAGE, isMissingPeriodsTable } from '../../lib/academicPeriods';
 import { supabase } from '../../lib/supabase';
 import { errorText } from '../../lib/errors';
 import { pct } from '../../lib/goalProgress';
@@ -10,6 +11,7 @@ import { allRows } from '../../lib/supabasePages';
 import { isoToBr, numbersDate, todayLocalIso } from '../../lib/dates';
 import { FUNNEL_UNITS, FunnelSnapshot, StageRow, UnitView, buildUnitView, remainingDaysUntil } from '../../lib/funnel';
 import { STATUS_STYLE, VsAA, statusOf } from '../dashboard/OfficialGoalsPanel';
+import { descricaoBu } from '../../lib/businessUnits';
 
 const fmt = (v: number | null, digits = 0) => (v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: digits }));
 const fmtDia = (v: number | null) => (v === null ? '—' : `${fmt(v, v > 0 && v < 10 ? 1 : 0)}/dia`);
@@ -51,9 +53,9 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
               .order('stage', { ascending: true })
               .range(from, to)
           ),
-          supabase.from('academic_period_deadlines').select('academic_period, closing_date'),
+          supabase.from('academic_periods').select('code, closing_date'),
         ]);
-        if (d.error) throw d.error;
+        if (d.error) throw isMissingPeriodsTable(d.error) ? new Error(MISSING_TABLE_MESSAGE) : d.error;
         if (!alive) return;
         setError(null);
         setSnaps(rows.map(r => ({
@@ -64,7 +66,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
           aa_final: numOrNull(r.aa_final),
           meta_final: numOrNull(r.meta_final),
         })));
-        setDeadlines(Object.fromEntries((d.data ?? []).map(r => [r.academic_period as string, r.closing_date as string])));
+        setDeadlines(Object.fromEntries((d.data ?? []).filter(r => r.closing_date).map(r => [r.code as string, r.closing_date as string])));
       } catch (err) {
         if (alive) setError(errorText(err, 'Erro ao carregar o funil.'));
       }
@@ -134,7 +136,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
             deadlines={deadlines}
             isAdmin={isAdmin}
             refDate={upTo}
-            onSaved={() => { invalidatePeriodDeadlines(); setReloadKey(k => k + 1); }}
+            onSaved={() => { invalidateAcademicPeriods(); setReloadKey(k => k + 1); }}
           />
           {missingDeadline.length > 0 && (
             <p className="text-[11px] text-amber-700">
@@ -147,7 +149,7 @@ export const PerformancePage: React.FC<Props> = ({ onOpenNewSaleModal }) => {
             <b>AA / Meta / Atual</b>: acumulado do ciclo até a véspera da importação (o Power BI fecha o dia anterior). <b>Últ. 7 dias</b>: quanto entrou desde a importação de 7 dias atrás.
             {' '}<b>Meta Dia</b>: meta planejada para o dia — Mat Fin igual à da home (metas importadas); Inscritos e Mat Acad pela subida da meta do Power BI.
             {' '}<b>Pacing</b>: quanto precisamos fazer por dia até a data limite (o que falta ÷ dias restantes) — verde quando o ritmo dos últimos 7 dias acompanha, vermelho quando está abaixo.
-            {' '}BU Presencial = Presencial + Semipresencial + Ao Vivo.
+            {' '}BU Presencial = {descricaoBu('bu_presencial', ' + ')}.
           </p>
         </>
       )}
@@ -235,10 +237,10 @@ const DeadlinesBar: React.FC<{
     if (!value) return;
     setSaving(true);
     const { error } = await supabase
-      .from('academic_period_deadlines')
-      .upsert({ academic_period: period, closing_date: value, updated_at: new Date().toISOString() });
+      .from('academic_periods')
+      .upsert({ code: period, closing_date: value, updated_at: new Date().toISOString() });
     setSaving(false);
-    if (error) { setErr(errorText(error, 'Não consegui salvar a data limite.')); return; }
+    if (error) { setErr(isMissingPeriodsTable(error) ? MISSING_TABLE_MESSAGE : errorText(error, 'Não consegui salvar a data limite.')); return; }
     setErr(null);
     setEditing(null);
     onSaved();

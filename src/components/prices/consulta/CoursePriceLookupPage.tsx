@@ -318,7 +318,7 @@ const QuoteCard: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
 
       {st.canParcelaLeve && (
         <div role="radiogroup" aria-label="Parcela Leve">
-          <span className={label}>Parcela Leve <span className="normal-case font-medium">(R$ 79 nas primeiras)</span></span>
+          <span className={label}>Parcela Leve <span className="normal-case font-medium">({formatBRL(st.parcelaLeveEntry)} nas primeiras)</span></span>
           <div className="grid grid-cols-4 gap-2">
             {[0, ...PARCELA_LEVE_OPTIONS].map(n => {
               const active = st.parcelaLeveMonths === n;

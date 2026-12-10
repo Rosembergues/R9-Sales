@@ -23,7 +23,8 @@ export const emptyTeamConfig = (): TeamConfig => ({
   weeklyGap: 0,
   weekStart: '',
   weekEnd: '',
-  academicPeriod: '2026.3',
+  /** Ciclo da semana/mês; vazio = ainda não definido (usa o padrão do cadastro de períodos). */
+  academicPeriod: '',
 });
 
 export const getMonthBounds = (year: number, month: number) => ({

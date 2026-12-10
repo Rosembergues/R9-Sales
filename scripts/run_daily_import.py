@@ -47,12 +47,42 @@ PROCESSADOS = PASTA / "processados"
 ERROS = PASTA / "erros"
 
 
-def _primeira_linha(pdf_path: Path) -> str:
+def _texto(pdf_path: Path) -> str:
     import pdfplumber
 
     with pdfplumber.open(pdf_path) as pdf:
-        text = pdf.pages[0].extract_text() or ""
-    return text.split("\n", 1)[0]
+        return "\n".join(p.extract_text() or "" for p in pdf.pages)
+
+
+def _primeira_linha(pdf_path: Path) -> str:
+    return _texto(pdf_path).split("\n", 1)[0]
+
+
+def _glob_escape(nome: str) -> str:
+    return "".join(f"[{c}]" if c in "[]*?" else c for c in nome)
+
+
+def anterior_igual(pdf_path: Path, hoje: str, processados: Path | None = None) -> str | None:
+    """Data (AAAA-MM-DD) do ultimo PDF de mesmo nome ja processado antes de `hoje`,
+    se o texto for identico ao deste. O Power BI as vezes manda o e-mail sem ter
+    atualizado o relatorio: os numeros "ate a data" (meta, AA) mudam todo dia, entao
+    texto igual = relatorio parado. Gravar isso faria o dia anterior parecer zerado."""
+    pasta = processados or PROCESSADOS
+    stem = pdf_path.stem
+    candidatos = []
+    for f in pasta.glob(f"????-??-??_{_glob_escape(stem)}*.pdf"):
+        data, _, resto = f.stem.partition("_")
+        # "<nome>.pdf" ou "<nome>_2.pdf" (copia de destino_livre), nao outro relatorio.
+        if data < hoje and (resto == stem or (resto.startswith(stem + "_") and resto[len(stem) + 1:].isdigit())):
+            candidatos.append((data, f))
+    if not candidatos:
+        return None
+    ultima = max(d for d, _ in candidatos)
+    texto = _texto(pdf_path)
+    for data, f in candidatos:
+        if data == ultima and _texto(f) == texto:
+            return data
+    return None
 
 
 def classificar(pdf_path: Path) -> str:
@@ -93,6 +123,15 @@ def processar_um(pdf_path: Path, hoje: str, avisos: list[str] | None = None) -> 
     """Processa um PDF. True se gravou dados no banco; False se foi ignorado.
     Problemas que nao invalidam o PDF (ex.: tabela do Relatorio Semanal) vao em `avisos`."""
     tipo = classificar(pdf_path)
+
+    igual = anterior_igual(pdf_path, hoje) if tipo in ("funil_captacao", "ranking_unidades") else None
+    if igual:
+        dd = f"{igual[8:10]}/{igual[5:7]}"
+        print(f"  REPETIDO    {pdf_path.name}: mesmos numeros do relatorio de {dd} (o Power BI nao atualizou); nao gravado.")
+        if avisos is not None:
+            avisos.append(f"{pdf_path.name}: veio igual ao de {dd}, o Power BI nao atualizou; nao gravei. "
+                          f"Quando chegar o e-mail atualizado, rode: python scripts\\run_daily_import.py --data {hoje}")
+        return False
 
     if tipo == "funil_captacao":
         resultado = parse_funil_captacao(pdf_path)

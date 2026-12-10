@@ -10,6 +10,7 @@
 //   - Pacing: ritmo necessário por dia até a data limite (o que falta para a
 //     meta de fechamento ÷ dias restantes, igual ao "Ritmo nec." da home);
 //   - Ritmo real: média por dia dos últimos 7 dias (compara com o Pacing).
+import { BUS_GRADUACAO, BU_KEYS, gruposDaBu, gruposDoFunil, modalidadesDaBu } from './businessUnits';
 import { addDaysIso, daysBetween } from './dates';
 
 export type FunnelStage = 'insc' | 'mfin' | 'macad';
@@ -46,12 +47,24 @@ export interface FunnelUnit {
   isBu?: boolean;
 }
 
+/**
+ * Cada BU (composição em businessUnits.ts) seguida das suas modalidades. Quando o funil da
+ * BU vem num PDF só (BU Digital), as modalidades não têm funil próprio e não aparecem.
+ */
 export const FUNNEL_UNITS: FunnelUnit[] = [
-  { key: 'bu_presencial', label: 'BU Presencial', groups: ['graduacao_presencial', 'graduacao_semipresencial', 'graduacao_aovivo'], isBu: true },
-  { key: 'graduacao_presencial', label: 'Presencial', groups: ['graduacao_presencial'] },
-  { key: 'graduacao_semipresencial', label: 'Semipresencial', groups: ['graduacao_semipresencial'] },
-  { key: 'graduacao_aovivo', label: 'Ao Vivo', groups: ['graduacao_aovivo'] },
-  { key: 'bu_digital', label: 'BU Digital', groups: ['graduacao_ead'], excelGroups: ['graduacao_ead', 'graduacao_dlex'], isBu: true },
+  ...BU_KEYS.flatMap((bu): FunnelUnit[] => {
+    const funil = gruposDoFunil(bu);
+    const excel = gruposDaBu(bu);
+    const unidade: FunnelUnit = {
+      key: bu,
+      label: BUS_GRADUACAO[bu].nome,
+      groups: funil,
+      ...(excel.join() !== funil.join() ? { excelGroups: excel } : {}),
+      isBu: true,
+    };
+    if (BUS_GRADUACAO[bu].funilInteiroEm) return [unidade];
+    return [unidade, ...modalidadesDaBu(bu).map(m => ({ key: m.group, label: m.nome, groups: [m.group] }))];
+  }),
   { key: 'tecnico_presencial', label: 'Técnico', groups: ['tecnico_presencial'] },
 ];
 

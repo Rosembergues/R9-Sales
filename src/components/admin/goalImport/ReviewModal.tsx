@@ -1,5 +1,6 @@
 /** Conferência antes de gravar: um cartão por arquivo, com "antes × depois" e erros que bloqueiam. */
 import React from 'react';
+import { sortPeriodCodes } from '../../../lib/academicPeriods';
 import { CheckCircle2, FileSpreadsheet, X, AlertCircle, AlertTriangle, Trash2, Loader2, ArrowRight } from 'lucide-react';
 import { GoalImportGroup, totalsOf, TEACHING_MODELS } from '../../../lib/goalImport';
 import { formatDate, formatNumber, ReviewItem, itemBlockingErrors } from './shared';
@@ -59,7 +60,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ items, periods, onChan
             const totals = totalsOf(item.parsed.rows);
             const prev = item.previous?.totals;
             const warnings = [...item.notes, ...item.parsed.warnings];
-            const periodOptions = Array.from(new Set([...periods, item.period, item.parsed.academicPeriod].filter(Boolean) as string[])).sort();
+            const periodOptions = sortPeriodCodes([...periods, item.period, item.parsed.academicPeriod].filter(Boolean) as string[]);
             return (
               <div
                 key={item.key}

@@ -72,7 +72,7 @@ export const suggestSaleCycle = (group: string | null, dateIso: string, windows:
 
 /**
  * BU da venda a partir do produto e da modalidade:
- * Graduação Presencial/Semi/Ao Vivo → BU Presencial; EAD/Flex → BU Digital;
+ * Graduação: BU da modalidade em businessUnits.ts;
  * Pós → Pós-Graduação; Técnico → Curso Técnico.
  */
 export function getSaleBusinessUnit(

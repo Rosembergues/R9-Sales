@@ -18,12 +18,13 @@ import { LocalSyncEngine } from '../../lib/localCache';
 import { useExcelGoals } from '../../hooks/useExcelGoals';
 import { usePdfGoals } from '../../hooks/usePdfGoals';
 import { useUnitRanking } from '../../hooks/useUnitRanking';
-import { usePeriodDeadlines } from '../../hooks/usePeriodDeadlines';
+import { useAcademicPeriods } from '../../hooks/useAcademicPeriods';
 import { computeCycleProgress, sumTarget } from '../../lib/goalProgress';
 import { saleGoalGroup } from '../../lib/saleCycle';
 import { OfficialGoalsPanel } from './OfficialGoalsPanel';
 import { UnitRankingCard } from './UnitRankingCard';
 import { toLocalIso } from '../../lib/dates';
+import { MODALIDADES_GRADUACAO } from '../../lib/businessUnits';
 
 interface HomeDashboardProps {
   onOpenNewSaleModal: () => void;
@@ -54,13 +55,7 @@ const percentDelta = (current: number, previous: number) => {
   return Math.round(((current - previous) / previous) * 100);
 };
 
-const MODALITY_GOALS = [
-  { group: 'graduacao_presencial', label: 'Presencial' },
-  { group: 'graduacao_semipresencial', label: 'Semi' },
-  { group: 'graduacao_aovivo', label: 'Ao Vivo' },
-  { group: 'graduacao_ead', label: 'EAD' },
-  { group: 'graduacao_dlex', label: 'Flex' },
-] as const;
+const MODALITY_GOALS = MODALIDADES_GRADUACAO.map(m => ({ group: m.group, label: m.curto }));
 
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onOpenNewSaleModal,
@@ -82,7 +77,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   );
   const cycles = useMemo(() => computeCycleProgress(official.points, dataDate), [official.points, dataDate]);
   const unitRanking = useUnitRanking();
-  const { deadlines } = usePeriodDeadlines();
+  const { deadlines } = useAcademicPeriods();
 
   // Metas manuais (Configuração de Metas). Só usadas quando não há metas importadas.
   const [manualWeeklyTarget, setManualWeeklyTarget] = useState(0);

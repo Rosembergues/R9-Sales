@@ -8,24 +8,29 @@ import {
   pct,
 } from '../../lib/goalProgress';
 import { daysBetween, numbersDate } from '../../lib/dates';
+import { faixaDoPercentual, limitesAtuais, type FaixaCor } from '../../lib/limites';
+import { BUS_GRADUACAO, BU_KEYS, descricaoBu, gruposDoFunil, modalidadesDaBu } from '../../lib/businessUnits';
 
 const fmt = (v: number, digits = 0) => v.toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 const fmtSmart = (v: number) => fmt(v, Math.abs(v) < 10 ? 1 : 0);
 const fmtPct = (v: number | null) => (v === null ? '—' : `${fmt(v)}%`);
 const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
-/** Quadros do topo da Home: um por metodologia da BU Presencial e um para a BU Digital. */
-const METHOD_TILES: { key: string; label: string; detail?: string; groups: string[] }[] = [
-  { key: 'presencial', label: 'Presencial', groups: ['graduacao_presencial'] },
-  { key: 'semi', label: 'Semipresencial', groups: ['graduacao_semipresencial'] },
-  { key: 'aovivo', label: 'Ao Vivo', groups: ['graduacao_aovivo'] },
-  // O PDF da BU Digital já vem inteiro (EAD + Flex) e é gravado como graduacao_ead.
-  { key: 'digital', label: 'Digital', detail: 'EAD + Flex', groups: ['graduacao_ead'] },
-];
+/**
+ * Quadros do topo da Home (composição em businessUnits.ts): um por modalidade quando o funil
+ * vem por modalidade (BU Presencial) e um só quando o PDF já vem com a BU inteira (BU Digital).
+ */
+const METHOD_TILES: { key: string; label: string; detail?: string; groups: string[] }[] = BU_KEYS.flatMap(bu =>
+  BUS_GRADUACAO[bu].funilInteiroEm
+    ? [{ key: bu, label: BUS_GRADUACAO[bu].nome.replace(/^BU /, ''), detail: descricaoBu(bu, ' + '), groups: gruposDoFunil(bu) }]
+    : modalidadesDaBu(bu).map(m => ({ key: m.group, label: m.nome, groups: [m.group] })),
+);
 
 type Status = 'good' | 'warning' | 'critical' | 'none';
-export const statusOf = (attainment: number | null): Status =>
-  attainment === null ? 'none' : attainment >= 100 ? 'good' : attainment >= 90 ? 'warning' : 'critical';
+const STATUS_DA_FAIXA = { verde: 'good', amarelo: 'warning', vermelho: 'critical' } as const;
+/** Status pelo % atingido; faixas em Gestão → Limites e Alertas (padrão 100% e 90%). */
+export const statusOf = (attainment: number | null, faixa: FaixaCor = limitesAtuais().home): Status =>
+  attainment === null ? 'none' : STATUS_DA_FAIXA[faixaDoPercentual(attainment, faixa)];
 
 export const STATUS_STYLE: Record<Status, { text: string; bg: string; label: string }> = {
   good: { text: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', label: 'No ritmo' },
@@ -60,7 +65,7 @@ export const VsAA: React.FC<{ actual: number; aa: number }> = ({ actual, aa }) =
 interface Props {
   cycles: CycleProgress[];
   dataDate: string;
-  /** Data limite de cada período (academic_period_deadlines, cadastrada no Desempenho). */
+  /** Data limite de cada período (academic_periods: Gestão → Períodos Acadêmicos ou Desempenho). */
   deadlines: Record<string, string>;
   lastImportAt: string | null;
   loading: boolean;

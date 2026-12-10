@@ -6,6 +6,7 @@ import {
   COMPARISON_MESSAGE_TEMPLATE,
   comparisonText,
   computeParcelaLeve,
+  parcelaLeveEntryOr,
   defaultStartMonth,
   computeQuote,
   findOffer,
@@ -232,4 +233,23 @@ test('data da tabela: "dd/mm/aaaa às hh:mm" no fuso pedido, e hoje/ontem/há N 
   assert.equal(daysAgoText(new Date(2026, 11, 7, 8, 0).toISOString(), now), 'hoje');
   assert.equal(daysAgoText(new Date(2026, 11, 6, 23, 0).toISOString(), now), 'ontem');
   assert.equal(daysAgoText(new Date(2026, 10, 30, 9, 0).toISOString(), now), 'há 7 dias');
+});
+
+test('valor da Parcela Leve configurável: fórmula, cotação e mês a mês', () => {
+  // (2164,52 − 89) × 3 ÷ 57 = 109,24
+  assert.equal(computeParcelaLeve(2164.52, 60, 3, 89)!.installment, 109.24);
+  assert.equal(computeParcelaLeve(80, 60, 3, 89), null); // integral menor que a entrada
+  const pres = findOffer(parsed.offers, normalizeSelection(parsed.offers, { course: 'ADMINISTRACAO', shift: 'MANHÃ' }))!;
+  const q = computeQuote(pres, { parcelaLeveMonths: 2, parcelaLeveEntry: 89 });
+  assert.equal(q.firstPayment, 89);
+  assert.equal(q.parcelaLeveEntry, 89);
+  assert.match(renderMessage('', q), /2 primeiras mensalidades: \*R\$\s89,00\*/);
+  // O comparativo mês a mês usa o mesmo valor, mesmo sem Parcela Leve escolhida.
+  assert.match(comparisonText(computeQuote(pres, { parcelaLeveEntry: 89 }), 1), /Os 3 primeiros meses \*R\$\s89,00\*/);
+  // Sem valor configurado (ou inválido), R$ 79.
+  assert.equal(computeQuote(pres, { parcelaLeveMonths: 2 }).firstPayment, 79);
+  assert.equal(parcelaLeveEntryOr(null), 79);
+  assert.equal(parcelaLeveEntryOr('0'), 79);
+  assert.equal(parcelaLeveEntryOr('89,9'), 89.9);
+  assert.equal(parcelaLeveEntryOr(99), 99);
 });

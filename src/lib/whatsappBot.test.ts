@@ -78,7 +78,7 @@ test('conversa completa: Direito → Manhã → Simplificado → Parcela Leve 3 
   out = tap(pickByTitle(out, 'Sem bolsa extra'));
   assert.match((out[0] as { body: string }).body, /Parcela Leve/);
   const pl3 = options(out[0]).find(o => o.title === 'Parcela Leve 3')!;
-  assert.match(pl3.description!, /3× R\$ 79, depois R\$\s975,57/);
+  assert.match(pl3.description!, /3× R\$\s79,00, depois R\$\s975,57/);
   out = tap(pl3.id);
   assert.equal(out.length, 2);
   assert.match((out[0] as { body: string }).body, /3 primeiras mensalidades: \*R\$\s79,00\*/);
@@ -251,4 +251,20 @@ test('aviso da data da tabela (1ª resposta do dia): horário de Brasília; sem 
   });
   assert.equal(tableDateNotice(table), null);
   assert.equal(tableDateNotice(null), null);
+});
+
+test('valor da Parcela Leve configurado vale na lista e no texto do bot', () => {
+  const t89: BotTable = { ...table, parcelaLeveEntry: 89 };
+  const run = (input: Incoming) => checkLimits(handleIncoming(input, t89));
+  let out = run({ type: 'text', text: 'direito' });
+  out = run({ type: 'reply', id: pickByTitle(out, 'Manhã') });
+  out = run({ type: 'reply', id: pickByTitle(out, 'Simplificado') });
+  out = run({ type: 'reply', id: pickByTitle(out, 'Sem bolsa extra') });
+  assert.match((out[0] as { body: string }).body, /R\$\s89,00 nas primeiras mensalidades/);
+  const pl3 = options(out[0]).find(o => o.title === 'Parcela Leve 3')!;
+  // (2164,52 − 89) × 3 ÷ 57 = 109,24; 865,81 + 109,24 = 975,05
+  assert.match(pl3.description!, /3× R\$\s89,00, depois R\$\s975,05/);
+  out = run({ type: 'reply', id: pl3.id });
+  assert.match((out[0] as { body: string }).body, /3 primeiras mensalidades: \*R\$\s89,00\*/);
+  assert.match((out[0] as { body: string }).body, /57 parcelas de R\$\s109,24/);
 });

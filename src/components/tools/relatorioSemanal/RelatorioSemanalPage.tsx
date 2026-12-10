@@ -7,7 +7,7 @@ import { errorText } from '../../../lib/errors';
 import { BU_LABEL, groupLabel, shortPeriod } from '../../../lib/relatorioSemanal/labels';
 import { buildPptx, semanaDe } from '../../../lib/relatorioSemanal/pptxFill';
 import { renderCurvePng } from '../../../lib/relatorioSemanal/curveChart';
-import { MAX_ATRASO_DIAS, relatorioDoSistema } from '../../../lib/relatorioSemanal/fromSystem';
+import { maxAtrasoDias, relatorioDoSistema } from '../../../lib/relatorioSemanal/fromSystem';
 import { useBoletosDoMes } from './useBoletosDoMes';
 import { useDadosDoSistema } from './useDadosDoSistema';
 
@@ -164,7 +164,7 @@ export const RelatorioSemanalPage: React.FC = () => {
         {resultado?.semDadoRecente.map((bu) => (
           <div key={bu} className="flex items-center gap-2">
             <span className="text-xs font-bold text-slate-400 w-44">{BU_LABEL[bu]}</span>
-            <Etapa ok={false} label={`sem importação nos ${MAX_ATRASO_DIAS} dias antes da data (slides saem)`} />
+            <Etapa ok={false} label={`sem importação nos ${maxAtrasoDias()} dias antes da data (slides saem)`} />
           </div>
         ))}
         {resultado && (

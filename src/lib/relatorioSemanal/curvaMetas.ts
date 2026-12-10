@@ -1,3 +1,4 @@
+import { BUS_GRADUACAO, BU_KEYS, modalidadesDaBu, type BuGraduacao } from '../businessUnits';
 import { addDaysIso } from '../dates';
 import type { Bu, CurvaData, CurvePoint, DayValue } from './types';
 
@@ -20,15 +21,15 @@ export interface CurvaExcel {
   dias: { date: string; aa: number | null; meta: number | null; real: number | null }[];
 }
 
-const GRUPOS: Record<string, { bu: Bu; modalidade: string }> = {
-  graduacao_presencial: { bu: 'pres', modalidade: 'presencial' },
-  graduacao_semipresencial: { bu: 'pres', modalidade: 'semipresencial' },
-  graduacao_aovivo: { bu: 'pres', modalidade: 'ao vivo' },
-  graduacao_bu_presencial: { bu: 'pres', modalidade: 'BU inteira' },
-  graduacao_ead: { bu: 'dig', modalidade: 'ead' },
-  graduacao_dlex: { bu: 'dig', modalidade: 'flex' },
-  graduacao_bu_digital: { bu: 'dig', modalidade: 'BU inteira' },
-};
+const BU_CURTA: Record<BuGraduacao, Bu> = { bu_presencial: 'pres', bu_digital: 'dig' };
+
+/** Modalidades e BU inteira de cada BU (composição em businessUnits.ts). */
+const GRUPOS: Record<string, { bu: Bu; modalidade: string }> = Object.fromEntries(
+  BU_KEYS.flatMap(bu => [
+    ...modalidadesDaBu(bu).map(m => [m.group, { bu: BU_CURTA[bu], modalidade: m.nome.toLowerCase() }] as const),
+    [BUS_GRADUACAO[bu].grupoDaBuInteira, { bu: BU_CURTA[bu], modalidade: 'BU inteira' }] as const,
+  ]),
+);
 
 /** goal_groups da graduação que entram na curva das BUs. */
 export const GRUPOS_DA_CURVA = Object.keys(GRUPOS);

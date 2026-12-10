@@ -1,12 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import { useSales } from '../../context/SalesContext';
 import { Sale } from '../../types';
-import { CalendarCheck, Calendar, ChevronLeft, ChevronRight, Copy, Check, Receipt, Plus, Search, GraduationCap, BookOpen, Wrench, Layers, Edit3, User, X } from 'lucide-react';
+import { CalendarCheck, Calendar, ChevronLeft, ChevronRight, Copy, Check, Receipt, Plus, Search, GraduationCap, BookOpen, Wrench, Layers, Edit3, User, X, Pencil } from 'lucide-react';
 import { EditSaleModal } from './EditSaleModal';
 import { getSaleDateBr, getSaleFdiDisplay } from '../../lib/salesMapper';
 import { useAuth } from '../../context/AuthContext';
 import { ALL_FDI, MAIN_PRODUCTS, MODALITIES_BY_PRODUCT, PRODUCT_CATEGORY, normalizeModalityName } from '../../lib/saleOptions';
 import { fdiStyle } from '../../lib/saleStyles';
+import { useTextosEditaveis } from '../../hooks/useTextosEditaveis';
+import { FECHAMENTO_PADRAO, tituloFechamento, type FechamentoTextos } from '../../lib/textosEditaveis';
+import { TextosEditor } from '../common/TextosEditor';
 import { toBrDate, toLocalIso } from '../../lib/dates';
 
 interface DailyClosingViewProps {
@@ -27,7 +30,10 @@ const STANDARD_FDI_CHANNELS: string[] = ALL_FDI;
 
 export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSaleModal }) => {
   const { sales } = useSales();
-  const { profiles } = useAuth();
+  const { profiles, currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'admin';
+  const textos = useTextosEditaveis();
+  const [editingTexts, setEditingTexts] = useState(false);
   const [selectedSellerFilter, setSelectedSellerFilter] = useState<string | null>(null);
 
   // Data escolhida (começa em hoje)
@@ -253,7 +259,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
 
   // Copia o fechamento pronto para colar no WhatsApp
   const handleCopyClosingSummary = async () => {
-    let text = `📊 *FECHAMENTO DIÁRIO - ${selectedDateFormatted}*\n`;
+    let text = `${tituloFechamento(textos.fechamento.titulo, selectedDateFormatted)}\n`;
     text += `🎯 *Total de Boletos:* ${dayTotalCount}\n\n`;
 
     const sellersWithSales = sellerStats.filter(s => s.count > 0);
@@ -305,7 +311,7 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
       }
     });
 
-    text += `\n_Gerado automaticamente pelo R9 Hub_`;
+    if (textos.fechamento.rodape.trim()) text += `\n${textos.fechamento.rodape}`;
 
     try {
       await navigator.clipboard.writeText(text);
@@ -416,6 +422,18 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
               )}
             </button>
 
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setEditingTexts(v => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-gray-600 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl cursor-pointer"
+                title="Trocar o título e o rodapé do texto copiado (só admin)"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Editar textos</span>
+              </button>
+            )}
+
             {/* Botão Lançar Venda */}
             {onOpenNewSaleModal && (
               <button
@@ -430,6 +448,23 @@ export const DailyClosingView: React.FC<DailyClosingViewProps> = ({ onOpenNewSal
           </div>
 
         </div>
+
+        {isAdmin && editingTexts && (
+          <div className="pt-4">
+            <TextosEditor<FechamentoTextos>
+              titulo="Textos do Fechamento"
+              descricao="Título e rodapé do texto copiado para o WhatsApp. As contagens continuam automáticas."
+              campos={[
+                { key: 'titulo', label: 'Título', ajuda: '{data} vira a data do fechamento. Asteriscos deixam em negrito no WhatsApp.' },
+                { key: 'rodape', label: 'Rodapé', ajuda: 'Deixe vazio para não ter rodapé. _texto_ fica em itálico no WhatsApp.' },
+              ]}
+              valores={textos.fechamento}
+              padrao={FECHAMENTO_PADRAO}
+              onSalvar={textos.salvarFechamento}
+              onFechar={() => setEditingTexts(false)}
+            />
+          </div>
+        )}
 
         {/* Destaque: total de boletos do dia */}
         <div className="pt-4 mt-4 border-t border-gray-100">

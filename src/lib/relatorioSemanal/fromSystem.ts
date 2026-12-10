@@ -9,6 +9,8 @@
  * valor de um dia X é (importação de X+1) − (importação de X), e só existe
  * quando as duas importações existem. Dia sem as duas fica em branco.
  */
+import { gruposDoFunil } from '../businessUnits';
+import { limitesAtuais } from '../limites';
 import { addDaysIso } from '../dates';
 import { daysBetween } from '../dates';
 import { BU_ORDER, titleCase } from './labels';
@@ -43,7 +45,7 @@ export interface ReportDetail {
 export interface SistemaInput {
   snaps: Snapshot[];
   details: ReportDetail[];
-  /** Data limite de cada período acadêmico (academic_period_deadlines). */
+  /** Data limite de cada período acadêmico (academic_periods). */
   deadlines: Record<string, string>;
   dataIso: string;
   /** Semana (7 dias) da tabela "Curva da semana". */
@@ -72,17 +74,18 @@ export interface SistemaResultado {
   relatorio: RelatorioData;
   grupos: GrupoInfo[];
   tecnico: { period: string; funil: string; cursos: string | null } | null;
-  /** BUs sem importação recente (mais de MAX_ATRASO_DIAS antes da data). */
+  /** BUs sem importação recente (mais de maxAtrasoDias() antes da data). */
   semDadoRecente: Bu[];
 }
 
+/** Grupos do funil de cada BU (composição em businessUnits.ts). */
 export const BU_CONFIG: Record<Bu, { groups: string[]; ranking: string }> = {
-  pres: { groups: ['graduacao_presencial', 'graduacao_semipresencial', 'graduacao_aovivo'], ranking: 'bu_presencial' },
-  dig: { groups: ['graduacao_ead'], ranking: 'bu_digital' },
+  pres: { groups: gruposDoFunil('bu_presencial'), ranking: 'bu_presencial' },
+  dig: { groups: gruposDoFunil('bu_digital'), ranking: 'bu_digital' },
 };
 const TECNICO_GROUP = 'tecnico_presencial';
-/** Importação mais velha que isso (antes da data da reunião) não entra. */
-export const MAX_ATRASO_DIAS = 7;
+/** Importação mais velha que isso (antes da data da reunião) não entra; Gestão → Limites e Alertas (padrão 7). */
+export const maxAtrasoDias = () => limitesAtuais().atrasoRelatorioDias;
 
 // ---------------------------------------------------------------------------
 // Somas
@@ -292,7 +295,7 @@ export function rankingDoDetalhe(data: unknown): RankingData | null {
 
 function tecnicoDoSistema(snaps: Snapshot[], details: ReportDetail[], date: string): SistemaResultado['tecnico'] & { data: TecnicoData } | null {
   const p = periodoMaisRecente(snaps, [TECNICO_GROUP], date);
-  if (!p || daysBetween(p.date, date) > MAX_ATRASO_DIAS) return null;
+  if (!p || daysBetween(p.date, date) > maxAtrasoDias()) return null;
   const g = [TECNICO_GROUP];
   const t = (stage: SnapshotStage) => totaisEm(snaps, g, p.period, stage, date);
   const insc = t('insc');
@@ -331,12 +334,12 @@ export function relatorioDoSistema(input: SistemaInput): SistemaResultado {
   for (const bu of BU_ORDER) {
     const cfg = BU_CONFIG[bu];
     const p = periodoMaisRecente(snaps, cfg.groups, dataIso);
-    if (!p || daysBetween(p.date, dataIso) > MAX_ATRASO_DIAS) {
+    if (!p || daysBetween(p.date, dataIso) > maxAtrasoDias()) {
       semDadoRecente.push(bu);
       continue;
     }
     const det = detalheMaisRecente(details, 'ranking_unidades', cfg.ranking, p.period, dataIso);
-    const rankingOk = det && daysBetween(det.reference_date, dataIso) <= MAX_ATRASO_DIAS ? det : null;
+    const rankingOk = det && daysBetween(det.reference_date, dataIso) <= maxAtrasoDias() ? det : null;
     const g: BuGroup = {
       bu,
       period: p.period,

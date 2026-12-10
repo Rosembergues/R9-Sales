@@ -4,6 +4,16 @@ import { latestPerPeriodAndGroup } from './goalImportService';
 import { parseLocalIso, toLocalIso, todayLocalIso } from './dates';
 import type { DatabaseGoalRecord } from '../types';
 import type { GoalDailyRow, GoalImportRow, GoalWeightRow } from './dbTypes';
+import { AcademicPeriodRow, MISSING_TABLE_MESSAGE, defaultPeriodCode, isMissingPeriodsTable } from './academicPeriods';
+
+export const NO_PERIOD_MESSAGE = 'Nenhum período acadêmico em captação. Cadastre um em Gestão → Períodos Acadêmicos.';
+
+/** Período padrão do cadastro (o mais antigo em captação), usado quando a semana/mês ainda não tem ciclo. */
+export async function fetchDefaultAcademicPeriod(): Promise<string> {
+  const { data, error } = await supabase.from('academic_periods').select('code, closing_date, is_active');
+  if (error) throw isMissingPeriodsTable(error) ? new Error(MISSING_TABLE_MESSAGE) : error;
+  return defaultPeriodCode((data ?? []) as AcademicPeriodRow[]);
+}
 
 /**
  * Metas por peso.
@@ -265,7 +275,7 @@ interface ApplyResult {
  * Recalcula e grava as metas individuais dos períodos informados.
  * Só períodos atuais/futuros (fim ≥ hoje); metas com ajuste manual são mantidas.
  */
-export async function applyWeightedGoals(periods: GoalPeriod[], userIds: string[], defaultAcademicPeriod = '2026.3'): Promise<ApplyResult> {
+export async function applyWeightedGoals(periods: GoalPeriod[], userIds: string[], defaultAcademicPeriod = ''): Promise<ApplyResult> {
   const today = todayIso();
   const open = periods.filter((p) => p.end >= today);
   const result: ApplyResult = { periods: 0, goalsWritten: 0, untouchedBus: [] };
@@ -288,11 +298,15 @@ export async function applyWeightedGoals(periods: GoalPeriod[], userIds: string[
       .eq('period_type', p.type)
       .eq('reference_start', p.start)
       .maybeSingle();
-    const academic = existingPeriod?.academic_period || academicByPeriod.get(key) || defaultAcademicPeriod;
     const end = existingPeriod?.reference_end || p.end;
 
     // Sem meta oficial e sem período criado: nada a distribuir
     if (!officialTotal && !existingPeriod) continue;
+
+    // Ciclo: o do período já criado, senão o das metas importadas, senão o padrão do cadastro.
+    let academic = existingPeriod?.academic_period || academicByPeriod.get(key) || defaultAcademicPeriod;
+    if (!academic) academic = defaultAcademicPeriod = await fetchDefaultAcademicPeriod();
+    if (!academic) throw new Error(NO_PERIOD_MESSAGE);
 
     let periodId = existingPeriod?.id as string | undefined;
     if (periodId) {

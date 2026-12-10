@@ -74,14 +74,18 @@ var searchCourses = (courses, query) => {
   });
 };
 var PARCELA_LEVE_ENTRY = 79;
+var parcelaLeveEntryOr = (value) => {
+  const n = typeof value === "number" ? value : Number(String(value ?? "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : PARCELA_LEVE_ENTRY;
+};
 var PARCELA_LEVE_OPTIONS = [1, 2, 3];
 var durationMonths = (offer) => offer.durationSemesters && offer.durationSemesters > 0 ? Math.round(offer.durationSemesters * 6) : null;
-var parcelaLeveAvailable = (offer) => normalize(offer.courseName) !== "MEDICINA" && (durationMonths(offer) ?? 0) > 6 && offer.fullPrice > PARCELA_LEVE_ENTRY;
-var computeParcelaLeve = (fullPrice, totalMonths, months) => {
-  if (!(months > 0) || !(totalMonths > months) || !(fullPrice > PARCELA_LEVE_ENTRY)) return null;
-  const diluted = round2((fullPrice - PARCELA_LEVE_ENTRY) * months);
+var parcelaLeveAvailable = (offer, entry = PARCELA_LEVE_ENTRY) => normalize(offer.courseName) !== "MEDICINA" && (durationMonths(offer) ?? 0) > 6 && offer.fullPrice > entry;
+var computeParcelaLeve = (fullPrice, totalMonths, months, entry = PARCELA_LEVE_ENTRY) => {
+  if (!(months > 0) || !(totalMonths > months) || !(fullPrice > entry)) return null;
+  const diluted = round2((fullPrice - entry) * months);
   const installments = totalMonths - months;
-  return { months, entry: PARCELA_LEVE_ENTRY, diluted, installments, installment: round2(diluted / installments) };
+  return { months, entry, diluted, installments, installment: round2(diluted / installments) };
 };
 var computeQuote = (offer, options = null) => {
   const opts = options && "pct" in options ? { extra: options } : options ?? {};
@@ -102,7 +106,8 @@ var computeQuote = (offer, options = null) => {
   }
   if (firstSemester !== null && continuous !== null && Math.abs(firstSemester - continuous) < 5e-3) firstSemester = null;
   const months = durationMonths(offer);
-  const parcelaLeve = opts.parcelaLeveMonths && months && parcelaLeveAvailable(offer) ? computeParcelaLeve(offer.fullPrice, months, opts.parcelaLeveMonths) : null;
+  const entry = opts.parcelaLeveEntry ?? PARCELA_LEVE_ENTRY;
+  const parcelaLeve = opts.parcelaLeveMonths && months && parcelaLeveAvailable(offer, entry) ? computeParcelaLeve(offer.fullPrice, months, opts.parcelaLeveMonths, entry) : null;
   const plus = (v) => v === null || !parcelaLeve ? v : round2(v + parcelaLeve.installment);
   const firstAfter = parcelaLeve && parcelaLeve.months < 6 ? plus(firstSemester) : null;
   return {
@@ -114,7 +119,8 @@ var computeQuote = (offer, options = null) => {
     base: { firstSemester: baseFirst, continuous: baseCt },
     extra: validExtra,
     parcelaLeve,
-    afterParcelaLeve: parcelaLeve ? { firstSemester: firstAfter, continuous: plus(continuous) } : null
+    afterParcelaLeve: parcelaLeve ? { firstSemester: firstAfter, continuous: plus(continuous) } : null,
+    parcelaLeveEntry: entry
   };
 };
 var discountOf = (value, fullPrice) => value === null || fullPrice <= 0 ? null : Math.max(0, 1 - value / fullPrice);
@@ -197,7 +203,8 @@ var comparisonText = (quote, startMonth) => {
   const total = durationMonths(offer);
   const lines = [];
   const plMonths = quote.parcelaLeve?.months ?? COMPARISON_DEFAULT_PARCELA_LEVE;
-  const withPl = parcelaLeveAvailable(offer) ? computeQuote(offer, { extra, parcelaLeveMonths: plMonths }) : null;
+  const entry = quote.parcelaLeveEntry;
+  const withPl = parcelaLeveAvailable(offer, entry) ? computeQuote(offer, { extra, parcelaLeveMonths: plMonths, parcelaLeveEntry: entry }) : null;
   const pl = withPl?.parcelaLeve;
   if (withPl && pl && withPl.afterParcelaLeve) {
     const after = withPl.afterParcelaLeve;
@@ -213,7 +220,7 @@ var comparisonText = (quote, startMonth) => {
     lines.push("");
     lines.push("*Sem Parcela Leve*");
   }
-  const without = computeQuote(offer, { extra });
+  const without = computeQuote(offer, { extra, parcelaLeveEntry: entry });
   const first = without.firstSemester ?? without.continuous;
   const short = total !== null && total <= 6;
   if (first !== null) {
@@ -496,15 +503,16 @@ A ${name ? `*${name}*` : "bolsa extra"} de *${formatPct(pct / 100)}* vale para:`
     }];
   }
   const extra = resolveExtra(offer, st.extra);
-  if (st.pl < 0 && parcelaLeveAvailable(offer)) {
-    const base = computeQuote(offer, { extra });
+  const entry = parcelaLeveEntryOr(table.parcelaLeveEntry);
+  if (st.pl < 0 && parcelaLeveAvailable(offer, entry)) {
+    const base = computeQuote(offer, { extra, parcelaLeveEntry: entry });
     const rows = [0, ...PARCELA_LEVE_OPTIONS].map((n) => {
-      const q = computeQuote(offer, { extra, parcelaLeveMonths: n });
+      const q = computeQuote(offer, { extra, parcelaLeveMonths: n, parcelaLeveEntry: entry });
       const after = q.afterParcelaLeve?.firstSemester ?? q.afterParcelaLeve?.continuous;
       return {
         id: encodeState(table, { sel, extra: st.extra, pl: n }),
         title: n === 0 ? "Sem Parcela Leve" : `Parcela Leve ${n}`,
-        description: n === 0 ? `${formatBRL(base.firstPayment)}/m\xEAs desde o in\xEDcio` : `${n}\xD7 R$ 79, depois ${formatBRL(after ?? null)}/m\xEAs`
+        description: n === 0 ? `${formatBRL(base.firstPayment)}/m\xEAs desde o in\xEDcio` : `${n}\xD7 ${formatBRL(entry)}, depois ${formatBRL(after ?? null)}/m\xEAs`
       };
     });
     rows.push({
@@ -514,18 +522,19 @@ A ${name ? `*${name}*` : "bolsa extra"} de *${formatPct(pct / 100)}* vale para:`
     });
     return [{ kind: "list", body: `${header(sel, extra)}
 
-Vai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: "Escolher", rows }];
+Vai usar *Parcela Leve*? (${formatBRL(entry)} nas primeiras mensalidades)`, button: "Escolher", rows }];
   }
   return finalMessages(table, offer, { sel, extra: st.extra, pl: Math.max(0, st.pl) });
 };
 var finalMessages = (table, offer, st) => {
   const compare = st.pl === COMPARE;
   const extra = resolveExtra(offer, st.extra);
-  const quote = computeQuote(offer, { extra, parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl });
+  const entry = parcelaLeveEntryOr(table.parcelaLeveEntry);
+  const quote = computeQuote(offer, { extra, parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl, parcelaLeveEntry: entry });
   const template = compare ? COMPARISON_MESSAGE_TEMPLATE : table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE;
   const text = renderMessage(template, quote);
   const buttons = [NEW_QUERY_BUTTON];
-  if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, extra: st.extra, pl: -1 }), title: "Mudar Parcela Leve" });
+  if (parcelaLeveAvailable(offer, entry)) buttons.push({ id: encodeState(table, { sel: st.sel, extra: st.extra, pl: -1 }), title: "Mudar Parcela Leve" });
   buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: "Mudar bolsa extra" });
   return [
     { kind: "text", body: text },
@@ -599,7 +608,9 @@ async function loadTable() {
     id: String(data.id),
     offers: data.offers,
     template: typeof data.template === "string" ? data.template : null,
-    uploaded_at: typeof data.uploaded_at === "string" ? data.uploaded_at : null
+    uploaded_at: typeof data.uploaded_at === "string" ? data.uploaded_at : null,
+    // Só vem depois de rodar supabase/textos-e-parcela-leve.sql; sem ele, R$ 79.
+    parcelaLeveEntry: data.parcela_leve_entrada == null ? null : Number(data.parcela_leve_entrada)
   } : null;
   cache = { table, at: Date.now() };
   return table;

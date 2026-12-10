@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useSales } from '../../context/SalesContext';
-import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator } from 'lucide-react';
+import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator, CalendarRange, GraduationCap, Flag, Gauge } from 'lucide-react';
 import { HomeDashboard } from './HomeDashboard';
 import { getTodayBrDate, getSaleDateBr } from '../../lib/salesMapper';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -12,6 +12,10 @@ const UsersProfilesTable = lazy(() => import('../admin/UsersProfilesTable').then
 const PerformancePage = lazy(() => import('../performance/PerformancePage').then(m => ({ default: m.PerformancePage })));
 const GoalManagementPage = lazy(() => import('../admin/GoalManagementPage').then(m => ({ default: m.GoalManagementPage })));
 const GoalImportPage = lazy(() => import('../admin/GoalImportPage').then(m => ({ default: m.GoalImportPage })));
+const CoordenacaoCursosPage = lazy(() => import('../admin/CoordenacaoCursosPage').then(m => ({ default: m.CoordenacaoCursosPage })));
+const LimitesPage = lazy(() => import('../admin/LimitesPage').then(m => ({ default: m.LimitesPage })));
+const PrioridadesTarefasPage = lazy(() => import('../admin/PrioridadesTarefasPage').then(m => ({ default: m.PrioridadesTarefasPage })));
+const AcademicPeriodsPage = lazy(() => import('../admin/AcademicPeriodsPage').then(m => ({ default: m.AcademicPeriodsPage })));
 const MessageRepository = lazy(() => import('../messages/MessageRepository').then(m => ({ default: m.MessageRepository })));
 const LiveTeamLeaderboard = lazy(() => import('../ranking/LiveTeamLeaderboard').then(m => ({ default: m.LiveTeamLeaderboard })));
 const SalesSpreadsheetTable = lazy(() => import('../sales/SalesSpreadsheetTable').then(m => ({ default: m.SalesSpreadsheetTable })));
@@ -50,7 +54,11 @@ type DashboardTab =
   | 'ferramentas_coord_planilhas'
   | 'equipe'
   | 'metas'
-  | 'metas_importacao';
+  | 'metas_importacao'
+  | 'periodos'
+  | 'coordenacao_cursos'
+  | 'prioridades_tarefas'
+  | 'limites';
 
 type PlannerSection = 'calendar' | 'queue' | 'my_tasks' | 'tasks' | 'tags';
 
@@ -77,6 +85,10 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
     '/gestao/equipe': { tab: 'equipe', plannerSection: 'calendar' },
     '/gestao/metas': { tab: 'metas', plannerSection: 'calendar' },
     '/gestao/importar-metas': { tab: 'metas_importacao', plannerSection: 'calendar' },
+    '/gestao/periodos': { tab: 'periodos', plannerSection: 'calendar' },
+    '/gestao/cursos-coordenacao': { tab: 'coordenacao_cursos', plannerSection: 'calendar' },
+    '/gestao/prioridades-tarefas': { tab: 'prioridades_tarefas', plannerSection: 'calendar' },
+    '/gestao/limites': { tab: 'limites', plannerSection: 'calendar' },
     '/gestao/tags': { tab: 'planner', plannerSection: 'tags' },
   };
   return routes[normalizedPath] ?? { tab: 'home', plannerSection: 'calendar' };
@@ -109,6 +121,10 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
     equipe: '/gestao/equipe',
     metas: '/gestao/metas',
     metas_importacao: '/gestao/importar-metas',
+    periodos: '/gestao/periodos',
+    coordenacao_cursos: '/gestao/cursos-coordenacao',
+    prioridades_tarefas: '/gestao/prioridades-tarefas',
+    limites: '/gestao/limites',
   };
   return paths[tab];
 };
@@ -161,7 +177,7 @@ export const R9Dashboard: React.FC = () => {
     if (activeTab === 'planner' || activeTab === 'planner_summary') setIsPlannerMenuOpen(true);
     if (activeTab === 'resumo' || activeTab === 'rank_semanal') setIsPerformanceMenuOpen(true);
     if (activeTab.startsWith('ferramentas_') || activeTab === 'comparador_precos' || activeTab === 'mensagens') setIsToolsMenuOpen(true);
-    if (isActualAdmin && viewRole === 'admin' && (activeTab === 'equipe' || activeTab === 'metas' || activeTab === 'metas_importacao' || (activeTab === 'planner' && plannerSection === 'tags'))) setIsAdminMenuOpen(true);
+    if (isActualAdmin && viewRole === 'admin' && (activeTab === 'equipe' || activeTab === 'metas' || activeTab === 'metas_importacao' || activeTab === 'periodos' || activeTab === 'coordenacao_cursos' || activeTab === 'prioridades_tarefas' || activeTab === 'limites' || (activeTab === 'planner' && plannerSection === 'tags'))) setIsAdminMenuOpen(true);
   }, [activeTab, plannerSection, isActualAdmin, viewRole]);
 
   useEffect(() => {
@@ -176,7 +192,7 @@ export const R9Dashboard: React.FC = () => {
 
   // Proteção: quem não é admin (ou está no modo consultor) não vê o Gerenciar Equipe
   useEffect(() => {
-    if ((!isActualAdmin || viewRole === 'membro') && (activeTab === 'equipe' || activeTab === 'metas' || activeTab === 'metas_importacao' || (activeTab === 'planner' && plannerSection === 'tags'))) {
+    if ((!isActualAdmin || viewRole === 'membro') && (activeTab === 'equipe' || activeTab === 'metas' || activeTab === 'metas_importacao' || activeTab === 'periodos' || activeTab === 'coordenacao_cursos' || activeTab === 'prioridades_tarefas' || activeTab === 'limites' || (activeTab === 'planner' && plannerSection === 'tags'))) {
       setActiveTab('home');
       setPlannerSection('calendar');
     }
@@ -573,7 +589,7 @@ export const R9Dashboard: React.FC = () => {
                   onClick={() => setIsAdminMenuOpen((open) => !open)}
                   aria-expanded={isAdminMenuOpen}
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                    ['equipe', 'metas', 'metas_importacao'].includes(activeTab) || (activeTab === 'planner' && plannerSection === 'tags')
+                    ['equipe', 'metas', 'metas_importacao', 'periodos', 'coordenacao_cursos', 'prioridades_tarefas', 'limites'].includes(activeTab) || (activeTab === 'planner' && plannerSection === 'tags')
                       ? 'bg-blue-500/15 text-blue-200 font-semibold'
                       : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
@@ -648,6 +664,42 @@ export const R9Dashboard: React.FC = () => {
                   <span className="text-[10px] font-medium text-emerald-200 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
                     arquivos
                   </span>
+                </button>
+
+                <button
+                  id="nav-periodos-academicos"
+                  onClick={() => setActiveTab('periodos')}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'periodos' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                >
+                  <CalendarRange className="w-3.5 h-3.5 text-sky-300" />
+                  <span className="whitespace-nowrap">Períodos Acadêmicos</span>
+                </button>
+
+                <button
+                  id="nav-cursos-coordenacao"
+                  onClick={() => setActiveTab('coordenacao_cursos')}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'coordenacao_cursos' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5 text-teal-300" />
+                  <span className="whitespace-nowrap">Cursos da Coordenação</span>
+                </button>
+
+                <button
+                  id="nav-prioridades-tarefas"
+                  onClick={() => setActiveTab('prioridades_tarefas')}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'prioridades_tarefas' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                >
+                  <Flag className="w-3.5 h-3.5 text-rose-300" />
+                  <span className="whitespace-nowrap">Prioridades das Tarefas</span>
+                </button>
+
+                <button
+                  id="nav-limites"
+                  onClick={() => setActiveTab('limites')}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'limites' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                >
+                  <Gauge className="w-3.5 h-3.5 text-amber-300" />
+                  <span className="whitespace-nowrap">Limites e Alertas</span>
                 </button>
 
                 <button
@@ -800,6 +852,74 @@ export const R9Dashboard: React.FC = () => {
                     </div>
                     <h3 className="text-base font-bold text-slate-900">Acesso Restrito a Administradores</h3>
                     <p className="text-xs text-slate-500">A importação de metas é restrita exclusivamente a administradores.</p>
+                    <button onClick={() => setActiveTab('home')} className="px-4 py-2 bg-[#0052cc] hover:bg-[#00478f] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">Voltar ao Início</button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'periodos' && (
+              <div className="animate-in fade-in duration-200">
+                {isActualAdmin && viewRole === 'admin' ? (
+                  <AcademicPeriodsPage />
+                ) : (
+                  <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+                      <Shield className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900">Acesso Restrito a Administradores</h3>
+                    <p className="text-xs text-slate-500">O cadastro de períodos acadêmicos é restrito a administradores.</p>
+                    <button onClick={() => setActiveTab('home')} className="px-4 py-2 bg-[#0052cc] hover:bg-[#00478f] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">Voltar ao Início</button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'limites' && (
+              <div className="animate-in fade-in duration-200">
+                {isActualAdmin && viewRole === 'admin' ? (
+                  <LimitesPage />
+                ) : (
+                  <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+                      <Shield className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900">Acesso Restrito a Administradores</h3>
+                    <p className="text-xs text-slate-500">Os limites e alertas são restritos a administradores.</p>
+                    <button onClick={() => setActiveTab('home')} className="px-4 py-2 bg-[#0052cc] hover:bg-[#00478f] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">Voltar ao Início</button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'prioridades_tarefas' && (
+              <div className="animate-in fade-in duration-200">
+                {isActualAdmin && viewRole === 'admin' ? (
+                  <PrioridadesTarefasPage />
+                ) : (
+                  <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+                      <Shield className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900">Acesso Restrito a Administradores</h3>
+                    <p className="text-xs text-slate-500">O cadastro de prioridades das tarefas é restrito a administradores.</p>
+                    <button onClick={() => setActiveTab('home')} className="px-4 py-2 bg-[#0052cc] hover:bg-[#00478f] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">Voltar ao Início</button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'coordenacao_cursos' && (
+              <div className="animate-in fade-in duration-200">
+                {isActualAdmin && viewRole === 'admin' ? (
+                  <CoordenacaoCursosPage />
+                ) : (
+                  <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+                      <Shield className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900">Acesso Restrito a Administradores</h3>
+                    <p className="text-xs text-slate-500">O cadastro de cursos da Coordenação é restrito a administradores.</p>
                     <button onClick={() => setActiveTab('home')} className="px-4 py-2 bg-[#0052cc] hover:bg-[#00478f] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer">Voltar ao Início</button>
                   </div>
                 )}

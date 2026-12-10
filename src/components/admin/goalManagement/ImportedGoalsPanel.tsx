@@ -1,5 +1,6 @@
 import { Sparkles, Percent } from 'lucide-react';
 import type { GoalManagementState } from './useGoalManagement';
+import { descricaoBu } from '../../../lib/businessUnits';
 
 /** Metas oficiais importadas do período (por BU), para apoiar a distribuição. */
 export default function ImportedGoalsPanel({ st }: { st: GoalManagementState }) {
@@ -49,7 +50,7 @@ export default function ImportedGoalsPanel({ st }: { st: GoalManagementState }) 
           <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">
             BU Presencial
           </span>
-          <span className="text-[10px] text-gray-400 block mt-0.5">Presencial + Semi + Ao Vivo</span>
+          <span className="text-[10px] text-gray-400 block mt-0.5">{descricaoBu('bu_presencial', ' + ', true)}</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-xl font-black text-slate-900">
               {Math.round(importedSummary.byBu.bu_presencial.target)}
@@ -76,7 +77,7 @@ export default function ImportedGoalsPanel({ st }: { st: GoalManagementState }) 
           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
             BU Digital
           </span>
-          <span className="text-[10px] text-gray-400 block mt-0.5">EAD + DLEX (Flex)</span>
+          <span className="text-[10px] text-gray-400 block mt-0.5">{descricaoBu('bu_digital', ' + ', true)}</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-xl font-black text-slate-900">
               {Math.round(importedSummary.byBu.bu_digital.target)}

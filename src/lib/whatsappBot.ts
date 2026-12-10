@@ -18,6 +18,7 @@ import {
   normalizeSelection,
   optionsFor,
   parcelaLeveAvailable,
+  parcelaLeveEntryOr,
   renderMessage,
   searchCourses,
   titleCase,
@@ -43,6 +44,8 @@ export interface BotTable {
   template?: string | null;
   /** Quando a tabela foi publicada (ISO). */
   uploaded_at?: string | null;
+  /** Valor dos meses com Parcela Leve (course_price_settings); vazio = PARCELA_LEVE_ENTRY. */
+  parcelaLeveEntry?: number | null;
 }
 
 export type Incoming =
@@ -312,17 +315,18 @@ const nextStep = (table: BotTable, raw: State): Outgoing[] => {
   }
   const extra = resolveExtra(offer, st.extra);
 
-  if (st.pl < 0 && parcelaLeveAvailable(offer)) {
-    const base = computeQuote(offer, { extra });
+  const entry = parcelaLeveEntryOr(table.parcelaLeveEntry);
+  if (st.pl < 0 && parcelaLeveAvailable(offer, entry)) {
+    const base = computeQuote(offer, { extra, parcelaLeveEntry: entry });
     const rows = [0, ...PARCELA_LEVE_OPTIONS].map(n => {
-      const q = computeQuote(offer, { extra, parcelaLeveMonths: n });
+      const q = computeQuote(offer, { extra, parcelaLeveMonths: n, parcelaLeveEntry: entry });
       const after = q.afterParcelaLeve?.firstSemester ?? q.afterParcelaLeve?.continuous;
       return {
         id: encodeState(table, { sel, extra: st.extra, pl: n }),
         title: n === 0 ? 'Sem Parcela Leve' : `Parcela Leve ${n}`,
         description: n === 0
           ? `${formatBRL(base.firstPayment)}/mês desde o início`
-          : `${n}× R$ 79, depois ${formatBRL(after ?? null)}/mês`,
+          : `${n}× ${formatBRL(entry)}, depois ${formatBRL(after ?? null)}/mês`,
       };
     });
     rows.push({
@@ -330,7 +334,7 @@ const nextStep = (table: BotTable, raw: State): Outgoing[] => {
       title: 'Com e sem (mês a mês)',
       description: `Os dois jeitos, com o nome dos meses (Parcela Leve ${COMPARISON_DEFAULT_PARCELA_LEVE})`,
     });
-    return [{ kind: 'list', body: `${header(sel, extra)}\n\nVai usar *Parcela Leve*? (R$ 79 nas primeiras mensalidades)`, button: 'Escolher', rows }];
+    return [{ kind: 'list', body: `${header(sel, extra)}\n\nVai usar *Parcela Leve*? (${formatBRL(entry)} nas primeiras mensalidades)`, button: 'Escolher', rows }];
   }
   return finalMessages(table, offer, { sel, extra: st.extra, pl: Math.max(0, st.pl) });
 };
@@ -338,13 +342,14 @@ const nextStep = (table: BotTable, raw: State): Outgoing[] => {
 const finalMessages = (table: BotTable, offer: CourseOffer, st: State): Outgoing[] => {
   const compare = st.pl === COMPARE;
   const extra = resolveExtra(offer, st.extra);
-  const quote = computeQuote(offer, { extra, parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl });
+  const entry = parcelaLeveEntryOr(table.parcelaLeveEntry);
+  const quote = computeQuote(offer, { extra, parcelaLeveMonths: compare ? COMPARISON_DEFAULT_PARCELA_LEVE : st.pl, parcelaLeveEntry: entry });
   const template = compare
     ? COMPARISON_MESSAGE_TEMPLATE
     : table.template && table.template.trim() ? table.template : DEFAULT_MESSAGE_TEMPLATE;
   const text = renderMessage(template, quote);
   const buttons = [NEW_QUERY_BUTTON];
-  if (parcelaLeveAvailable(offer)) buttons.push({ id: encodeState(table, { sel: st.sel, extra: st.extra, pl: -1 }), title: 'Mudar Parcela Leve' });
+  if (parcelaLeveAvailable(offer, entry)) buttons.push({ id: encodeState(table, { sel: st.sel, extra: st.extra, pl: -1 }), title: 'Mudar Parcela Leve' });
   buttons.push({ id: encodeState(table, { sel: st.sel, pl: -1 }), title: 'Mudar bolsa extra' });
   return [
     { kind: 'text', body: text },

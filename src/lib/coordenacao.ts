@@ -3,39 +3,57 @@
 
 import { excelSerialToDate } from './dates';
 import { stripAccents } from './text';
+import { faixaDoPercentual, limitesAtuais, type FaixaCor } from './limites';
 
 export type Row = unknown[];
 
-// Relação fixa de coordenadores por curso, na ordem em que aparecem na arte.
-const COORDENADORES: ReadonlyArray<{ curso: string; coordenador: string }> = [
-  { curso: 'PEDAGOGIA', coordenador: 'ANGELA' },
-  { curso: 'ANÁLISE E DESENVOLVIMENTO DE SISTEMAS', coordenador: 'ANTÔNIO' },
-  { curso: 'CIÊNCIA DA COMPUTAÇÃO', coordenador: 'ANTÔNIO' },
-  { curso: 'NUTRIÇÃO', coordenador: 'ETHEL' },
-  { curso: 'BIOMEDICINA', coordenador: 'FABIO' },
-  { curso: 'ESTÉTICA E COSMÉTICA', coordenador: 'FABIO' },
-  { curso: 'RADIOLOGIA', coordenador: 'LUCIANO' },
-  { curso: 'CIÊNCIAS BIOLÓGICAS - BACHARELADO', coordenador: 'MAYARA' },
-  { curso: 'FARMÁCIA', coordenador: 'MAYARA' },
-  { curso: 'EDUCAÇÃO FÍSICA - BACHARELADO', coordenador: 'MICHEL' },
-  { curso: 'EDUCAÇÃO FÍSICA - LICENCIATURA', coordenador: 'MICHEL' },
-  { curso: 'PSICOLOGIA', coordenador: 'NIHIL/JOHNNY' },
-  { curso: 'DIREITO', coordenador: 'NILMA' },
-  { curso: 'FISIOTERAPIA', coordenador: 'ROSINELI' },
-  { curso: 'ADMINISTRAÇÃO', coordenador: 'UBIRATAN' },
-  { curso: 'CIÊNCIAS CONTÁBEIS', coordenador: 'UBIRATAN' },
-  { curso: 'GESTÃO DE RECURSOS HUMANOS', coordenador: 'UBIRATAN' },
-  { curso: 'ENFERMAGEM', coordenador: 'RAPHAELA' },
-];
-export const CURSOS = COORDENADORES.map((c) => c.curso);
+/**
+ * Um curso acompanhado pela Coordenação (tabela coordenacao_cursos, editada em
+ * Gestão → Cursos da Coordenação). A ordem da lista é a ordem das linhas na arte.
+ */
+export interface CursoCoordenacao {
+  /** Nome como vem nas planilhas (comparado sem acento e sem caixa). Também é o nome da pasta no .zip. */
+  curso: string;
+  coordenador: string;
+  /** Meta de fechamento do ciclo; null = usa a META FECH da planilha de indicadores. */
+  metaFechamento: number | null;
+}
+
+export interface ConfigCoordenacao {
+  cursos: CursoCoordenacao[];
+  /** Crescimento sobre o ano anterior aplicado ao AA para a Meta Dia (1,2 = +20%). */
+  fatorCrescimento: number;
+}
 
 /** Maiúsculas, espaços simples e sem acentos — para comparar nomes vindos de fontes diferentes. */
 export function normalizar(valor: unknown): string {
   return stripAccents(valor).trim().toUpperCase().replace(/\s+/g, ' ');
 }
 
-const CURSO_LOOKUP = new Map(CURSOS.map((c) => [normalizar(c), c]));
-const cursoOficial = (valor: unknown) => CURSO_LOOKUP.get(normalizar(valor)) ?? null;
+/** Acha o nome cadastrado de um curso vindo da planilha (sem acento e sem caixa), ou null se não for acompanhado. */
+const buscaDeCursos = (cursos: string[]) => {
+  const lookup = new Map(cursos.map((c) => [normalizar(c), c]));
+  return (valor: unknown) => lookup.get(normalizar(valor)) ?? null;
+};
+
+/** Problemas da lista antes de gravar: nome vazio, coordenador vazio, curso repetido, meta inválida. */
+export function validarCursos(cursos: CursoCoordenacao[], fatorCrescimento: number): string[] {
+  const erros: string[] = [];
+  if (!cursos.length) erros.push('Cadastre pelo menos um curso.');
+  if (!(fatorCrescimento > 0)) erros.push('O crescimento sobre o ano anterior precisa ser maior que zero.');
+  const vistos = new Set<string>();
+  cursos.forEach((c, i) => {
+    const nome = c.curso.trim();
+    const linha = `Linha ${i + 1}`;
+    if (!nome) erros.push(`${linha}: falta o nome do curso.`);
+    if (!c.coordenador.trim()) erros.push(`${linha}${nome ? ` (${nome})` : ''}: falta o coordenador.`);
+    if (c.metaFechamento !== null && !(c.metaFechamento >= 0)) erros.push(`${linha} (${nome}): meta de fechamento inválida.`);
+    const chave = normalizar(nome);
+    if (chave && vistos.has(chave)) erros.push(`${linha}: o curso ${nome} aparece duas vezes.`);
+    vistos.add(chave);
+  });
+  return erros;
+}
 
 export function numero(valor: unknown): number {
   if (valor === null || valor === undefined || valor === '') return 0;
@@ -75,32 +93,9 @@ export interface Desempenho {
   ausentes: string[];
 }
 
-// Metas de fechamento provisórias do ciclo (até 31/03/2027), enviadas à parte enquanto o sistema
-// não traz as definitivas. Cada valor é o fechamento do ano anterior × FATOR_CRESCIMENTO.
-const FATOR_CRESCIMENTO = 1.2;
-const METAS_FECH_PROVISORIAS: Record<string, number> = {
-  PEDAGOGIA: 110.4,
-  'ANÁLISE E DESENVOLVIMENTO DE SISTEMAS': 34.8,
-  'CIÊNCIA DA COMPUTAÇÃO': 15.6,
-  NUTRIÇÃO: 91.2,
-  BIOMEDICINA: 132,
-  'ESTÉTICA E COSMÉTICA': 39.6,
-  RADIOLOGIA: 34.8,
-  'CIÊNCIAS BIOLÓGICAS - BACHARELADO': 13.2,
-  FARMÁCIA: 79.2,
-  'EDUCAÇÃO FÍSICA - BACHARELADO': 194.4,
-  'EDUCAÇÃO FÍSICA - LICENCIATURA': 44.4,
-  PSICOLOGIA: 135.6,
-  DIREITO: 163.2,
-  FISIOTERAPIA: 111.6,
-  ADMINISTRAÇÃO: 105.6,
-  'CIÊNCIAS CONTÁBEIS': 24,
-  'GESTÃO DE RECURSOS HUMANOS': 34.8,
-  ENFERMAGEM: 75.6,
-};
-
-export const corDoPercentual = (pct: number | null): CorDesempenho =>
-  pct === null ? 'sem_meta' : pct >= 1 ? 'verde' : pct >= 0.8 ? 'amarelo' : 'vermelho';
+/** Cor pelo % atingido (fração: 1 = 100%); faixas em Gestão → Limites e Alertas (padrão 100% e 80%). */
+export const corDoPercentual = (pct: number | null, faixa: FaixaCor = limitesAtuais().coordenacao): CorDesempenho =>
+  pct === null ? 'sem_meta' : faixaDoPercentual(Math.round(pct * 10000) / 100, faixa);
 
 /**
  * Lê a planilha "Export" de indicadores. O cabeçalho repete o grupo
@@ -139,20 +134,22 @@ function lerIndicadores(rows: Row[], grupo = 3) {
   return dados;
 }
 
-export function montarDesempenho(rows: Row[]): Desempenho {
+export function montarDesempenho(rows: Row[], config: ConfigCoordenacao): Desempenho {
+  if (!config.cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Gestão → Cursos da Coordenação.');
   const dados = lerIndicadores(rows);
   const ausentes: string[] = [];
   const total = { metaDia: 0, atual: 0, metaFech: 0, pct: null as number | null };
 
-  const linhas = COORDENADORES.map(({ curso, coordenador }) => {
+  const linhas = config.cursos.map(({ curso, coordenador, metaFechamento }) => {
     const valores = dados.get(normalizar(curso));
     if (!valores) ausentes.push(curso);
     // Forecast pela curva do ano anterior: a meta até hoje é o que o curso tinha feito nesta
-    // mesma data no ciclo passado × o mesmo crescimento aplicado à meta de fechamento.
+    // mesma data no ciclo passado × o crescimento cadastrado.
     // Metas arredondadas antes do cálculo, para o % usar a mesma meta exibida.
-    const metaDia = Math.round((valores?.aa ?? 0) * FATOR_CRESCIMENTO);
+    const metaDia = Math.round((valores?.aa ?? 0) * config.fatorCrescimento);
     const atual = valores?.atual ?? 0;
-    const metaFech = Math.round(METAS_FECH_PROVISORIAS[curso] ?? 0);
+    // Meta de fechamento cadastrada; sem ela, a META FECH da planilha.
+    const metaFech = Math.round(metaFechamento ?? valores?.metaFech ?? 0);
     const pct = metaDia ? atual / metaDia : null;
     total.metaDia += metaDia;
     total.atual += atual;
@@ -171,7 +168,6 @@ export const formatarPct = (pct: number | null) =>
 // 2) Classificados (relatório de graduação)
 // ---------------------------------------------------------------------------
 
-export const PERIODOS_CLASSIFICADOS = ['2026.4', '2027.1'];
 export const TURNOS_CLASSIFICADOS = ['MANHÃ', 'NOITE'];
 export const FASES_CLASSIFICADOS = ['Classificado', 'Inscrito'];
 
@@ -199,7 +195,15 @@ function indicePorNome(header: string[], nome: string, arquivo: string) {
   return i;
 }
 
-export function filtrarClassificados(rows: Row[]) {
+/**
+ * `periodos` = períodos em captação do cadastro (Gestão → Períodos Acadêmicos).
+ * Só os inscritos desses períodos entram nas planilhas.
+ */
+export function filtrarClassificados(rows: Row[], periodos: string[], cursos: string[]) {
+  if (!cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Gestão → Cursos da Coordenação.');
+  if (!periodos.length) {
+    throw new Error('Nenhum período acadêmico em captação. Cadastre ou reabra um em Gestão → Períodos Acadêmicos.');
+  }
   const headerIdx = rows.slice(0, 100).findIndex((r) => r.some((c) => normalizar(c) === 'PERIODO ACADEMICO'));
   if (headerIdx < 0) {
     throw new Error('Não encontrei o cabeçalho "Periodo Acadêmico". Verifique se é o relatório de Classificados.');
@@ -213,16 +217,17 @@ export function filtrarClassificados(rows: Row[]) {
   const cPago = col('Valor Pago');
   const exportadas = COLUNAS_CLASSIFICADOS.map(col);
 
-  const periodos = new Set(PERIODOS_CLASSIFICADOS.map(normalizar));
+  const periodosAceitos = new Set(periodos.map(normalizar));
   const turnos = new Set(TURNOS_CLASSIFICADOS.map(normalizar));
   const fases = new Set(FASES_CLASSIFICADOS.map(normalizar));
 
-  const porCurso = new Map<string, unknown[][]>(CURSOS.map((c) => [c, []]));
+  const cursoOficial = buscaDeCursos(cursos);
+  const porCurso = new Map<string, unknown[][]>(cursos.map((c) => [c, []]));
   let total = 0;
   for (const r of rows.slice(headerIdx + 1)) {
     const curso = cursoOficial(r[cCurso]);
     if (!curso) continue;
-    if (!periodos.has(normalizar(r[cPeriodo]))) continue;
+    if (!periodosAceitos.has(normalizar(r[cPeriodo]))) continue;
     if (!turnos.has(normalizar(r[cTurno]))) continue;
     if (!fases.has(normalizar(r[cFase]))) continue;
     if (!vazio(r[cPago])) continue;
@@ -254,15 +259,17 @@ export function paraData(valor: unknown): unknown {
   return (typeof valor === 'number' && excelSerialToDate(valor)) || valor;
 }
 
-export function separarTrancados(rows: Row[]) {
+export function separarTrancados(rows: Row[], cursos: string[]) {
+  if (!cursos.length) throw new Error('Nenhum curso cadastrado. Cadastre em Gestão → Cursos da Coordenação.');
   const headerIdx = rows.slice(0, 20).findIndex((r) => r.some((c) => normalizar(c) === 'COD_MATRICULA'));
   if (headerIdx < 0) throw new Error('Não encontrei a coluna "COD_MATRICULA". Verifique se é o relatório de Trancados.');
   const header = rows[headerIdx].map(normalizar);
   const cols = COLUNAS_TRANCADOS.map((nome) => indicePorNome(header, nome, 'Trancados'));
   const [cMatricula, , , , cTelefone, , cCurso, , cData, cValor] = cols;
 
-  const adimplentes = new Map<string, unknown[][]>(CURSOS.map((c) => [c, []]));
-  const inadimplentes = new Map<string, unknown[][]>(CURSOS.map((c) => [c, []]));
+  const cursoOficial = buscaDeCursos(cursos);
+  const adimplentes = new Map<string, unknown[][]>(cursos.map((c) => [c, []]));
+  const inadimplentes = new Map<string, unknown[][]>(cursos.map((c) => [c, []]));
   const vistos = new Set<string>();
   const stats = { lidos: 0, duplicados: 0, fora: 0, exportados: 0 };
 

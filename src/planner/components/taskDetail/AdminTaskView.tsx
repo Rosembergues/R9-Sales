@@ -1,13 +1,16 @@
 import { X, Tag, Send, Trash2, MessageSquare, ShieldCheck, Plus, Sliders, Check, Users, RotateCcw, Loader2 } from 'lucide-react';
 import { Priority, Recurrence, TaskStatus } from '../../types.ts';
+import { FieldOptionsInput, FieldTypeSelect } from '../CustomFieldControls.tsx';
+import { fieldDefinitionProblem, formatFieldValue } from '../../utils/customFields.ts';
 import type { TaskDetailState } from './useTaskDetail';
+import { priorityOptions } from '../../utils/priorities.ts';
 
 const WEEK_DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab', 'Dom'];
 
 /** Visão do admin: todos os atributos da execução, progresso de cada responsável, campos, tags e comentários. */
 export default function AdminTaskView({ st }: { st: TaskDetailState }) {
   const {
-    task, onClose, onUpdateTask, teamMembers, buckets, tagBuckets, newCommentText, setNewCommentText, newTagInput, setNewTagInput, isDeletingTask, setShowDeleteConfirmation, isAddingField, setIsAddingField, fieldLabel, setFieldLabel, fieldType, setFieldType, fieldRequired, setFieldRequired, assigneeIds, assignedMemberList, selectedMemberId, setSelectedMemberId, getMemberSubmission, completedMembersCount, totalMembersCount, handleAdminToggleMemberCompletion, handleStatusChange, handleFieldChange, handleAddComment, handleAddTag, handleRemoveTag, handleAddAdminCustomField, handleRemoveAdminCustomField, isCurrentSelectedCompleted, selectedMemberObj,
+    task, prioridades, onClose, onUpdateTask, teamMembers, buckets, tagBuckets, newCommentText, setNewCommentText, newTagInput, setNewTagInput, isDeletingTask, setShowDeleteConfirmation, isAddingField, setIsAddingField, fieldLabel, setFieldLabel, fieldType, setFieldType, fieldOptions, setFieldOptions, fieldRequired, setFieldRequired, assigneeIds, assignedMemberList, selectedMemberId, setSelectedMemberId, getMemberSubmission, completedMembersCount, totalMembersCount, handleAdminToggleMemberCompletion, handleStatusChange, handleFieldChange, handleAddComment, handleAddTag, handleRemoveTag, handleAddAdminCustomField, handleRemoveAdminCustomField, isCurrentSelectedCompleted, selectedMemberObj,
   } = st;
 
   return (
@@ -127,10 +130,9 @@ export default function AdminTaskView({ st }: { st: TaskDetailState }) {
               onChange={(e) => handleFieldChange('priority', e.target.value as Priority)}
               className="w-full text-xs font-medium bg-white border border-gray-200 rounded-lg px-3 py-2 outline-none focus:border-blue-600 cursor-pointer"
             >
-              <option value="Urgente">Urgente</option>
-              <option value="Alta">Alta</option>
-              <option value="Média">Média</option>
-              <option value="Baixa">Baixa</option>
+              {priorityOptions(prioridades, task.priority).map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
             </select>
           </div>
 
@@ -543,14 +545,11 @@ export default function AdminTaskView({ st }: { st: TaskDetailState }) {
                 className="w-full text-xs border border-gray-300 rounded px-2.5 py-1.5 outline-none focus:border-blue-600"
               />
               <div className="flex items-center justify-between pt-1">
-                <select
+                <FieldTypeSelect
                   value={fieldType}
-                  onChange={(e) => setFieldType(e.target.value as 'number' | 'text')}
+                  onChange={setFieldType}
                   className="text-xs border border-gray-300 rounded px-2 py-1 bg-white cursor-pointer"
-                >
-                  <option value="number">Numérico</option>
-                  <option value="text">Texto</option>
-                </select>
+                />
 
                 <label className="flex items-center gap-1 text-xs text-gray-700 cursor-pointer">
                   <input
@@ -565,12 +564,21 @@ export default function AdminTaskView({ st }: { st: TaskDetailState }) {
                 <button
                   type="button"
                   onClick={handleAddAdminCustomField}
-                  disabled={!fieldLabel.trim()}
+                  disabled={!!fieldDefinitionProblem({ label: fieldLabel, type: fieldType, options: fieldOptions })}
+                  title={fieldDefinitionProblem({ label: fieldLabel, type: fieldType, options: fieldOptions }) ?? undefined}
                   className="px-3 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50 cursor-pointer"
                 >
                   Salvar
                 </button>
               </div>
+              {fieldType === 'select' && (
+                <FieldOptionsInput
+                  key={`opts-${isAddingField}`}
+                  options={fieldOptions}
+                  onChange={setFieldOptions}
+                  className="w-full text-xs border border-gray-300 rounded px-2.5 py-1.5 outline-none focus:border-blue-600"
+                />
+              )}
             </div>
           )}
 
@@ -630,8 +638,8 @@ export default function AdminTaskView({ st }: { st: TaskDetailState }) {
                       <div className="text-[11px] text-gray-500 mt-0.5">
                         Preenchido por {selectedMemberObj?.name}:{' '}
                         {response !== undefined && response !== '' ? (
-                          <strong className="text-gray-900 font-bold">
-                            {response}
+                          <strong className="text-gray-900 font-bold whitespace-pre-wrap">
+                            {formatFieldValue(f, response)}
                           </strong>
                         ) : (
                           <span className="italic text-gray-400">

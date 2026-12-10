@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { DEFAULT_MESSAGE_TEMPLATE, type CourseOffer, type ParsedCoursePriceSheet, type Row, parseCoursePriceSheet } from './coursePrices';
+import { DEFAULT_MESSAGE_TEMPLATE, type CourseOffer, type ParsedCoursePriceSheet, type Row, parseCoursePriceSheet, parcelaLeveEntryOr } from './coursePrices';
 import { errorText } from './errors';
 
 /**
@@ -26,6 +26,8 @@ export interface StoredCoursePriceTable extends CoursePriceTableInfo {
 const TABLE_CACHE_KEY = 'r9_course_price_table_v1';
 const TEMPLATE_CACHE_KEY = 'r9_course_price_template_v1';
 const TEMPLATE_SETTING = 'message_template';
+const PARCELA_LEVE_SETTING = 'parcela_leve_entrada';
+const PARCELA_LEVE_CACHE_KEY = 'r9_course_price_parcela_leve_v1';
 const INFO_COLUMNS = 'id, file_name, sheet_name, source_rows, offer_count, uploaded_by_name, uploaded_at';
 
 const readCache = <T>(key: string): T | null => {
@@ -162,6 +164,29 @@ export async function saveMessageTemplate(template: string, userId?: string | nu
   });
   if (error) throw error;
   writeCache(TEMPLATE_CACHE_KEY, template);
+}
+
+export const cachedParcelaLeveEntry = (): number => parcelaLeveEntryOr(readCache<number>(PARCELA_LEVE_CACHE_KEY));
+
+/** Valor dos meses com Parcela Leve (course_price_settings); sem configuração, o padrão R$ 79. */
+export async function loadParcelaLeveEntry(): Promise<number> {
+  const { data, error } = await supabase.from('course_price_settings').select('value').eq('key', PARCELA_LEVE_SETTING).maybeSingle();
+  if (error) throw error;
+  const entry = parcelaLeveEntryOr(data?.value);
+  writeCache(PARCELA_LEVE_CACHE_KEY, entry);
+  return entry;
+}
+
+/** Grava o valor da Parcela Leve para o site e o bot (o bot lê em até 1 minuto). */
+export async function saveParcelaLeveEntry(entry: number, userId?: string | null): Promise<void> {
+  const { error } = await supabase.from('course_price_settings').upsert({
+    key: PARCELA_LEVE_SETTING,
+    value: entry,
+    updated_at: new Date().toISOString(),
+    updated_by: userId || null,
+  });
+  if (error) throw error;
+  writeCache(PARCELA_LEVE_CACHE_KEY, entry);
 }
 
 /** Mensagem amigável quando as tabelas ainda não foram criadas no Supabase. */

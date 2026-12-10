@@ -23,11 +23,15 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 14 | `equipe-remover-bloqueado.sql` | Ao bloquear ou excluir alguém, tira a pessoa de todas as tarefas do Planejamento (cadastro e execuções) e limpa quem já está bloqueado. Rode depois do passo 6. |
 | 15 | `consulta-precos-cursos.sql` | Consulta de Preços de Cursos: tabelas de preço enviadas (planilha TD já lida, em jsonb) e o modelo do texto para o candidato. Autenticados leem; só admin grava. Se `acesso-autorizacao.sql` já rodou, também aplica a trava de autorizados. |
 | 16 | `bot-whatsapp.sql` | Função `bot_course_price_data()` que entrega ao bot de WhatsApp só a tabela de preços ativa e o modelo do texto. Rode depois do passo 15. |
-| 17 | `desempenho-funil.sql` | Etapas do funil por dia (`official_funnel_snapshots`: INSC, M.FIN, M.ACAD), a única gravação do funil, e a data limite de cada período (`academic_period_deadlines`). Quadros oficiais da Home, Desempenho, Bom Dia e Relatório Semanal. Depois do passo 12. |
+| 17 | `desempenho-funil.sql` | Etapas do funil por dia (`official_funnel_snapshots`: INSC, M.FIN, M.ACAD), a única gravação do funil, e a antiga tabela de data limite (`academic_period_deadlines`, substituída no passo 22). Quadros oficiais da Home, Desempenho, Bom Dia e Relatório Semanal. Depois do passo 12. |
 | 18 | `relatorio-semanal-sistema.sql` | Etapa FIN. DOC do técnico e as tabelas inteiras dos relatórios (`bi_report_details`: ranking de unidades e cursos do técnico) para o Relatório Semanal. Depois do passo 17. |
 | 19 | `login-avisos.sql` | Deixa o login diferenciar "e-mail não encontrado" de "senha incorreta" (só para os domínios aceitos no cadastro). |
 | 20 | `tarefas-salvar-envios.sql` | Função `update_task_with_submissions` usada ao salvar uma tarefa do Planejamento. Depois do passo 6. |
 | 21 | `vendas-consultor-bloqueado.sql` | Venda nova não pode ir para consultor bloqueado ou aguardando autorização. |
+| 22 | `periodos-academicos.sql` | Cadastro de períodos acadêmicos (`academic_periods`: código, data limite, em captação/encerrado), editado em Gestão → Períodos Acadêmicos. Copia as datas de `academic_period_deadlines` (que deixa de ser usada), cadastra os períodos que já têm dados e liga o gatilho que cadastra sozinho período novo das importações. Depois do passo 17. |
+| 23 | `coordenacao-cursos.sql` | Cursos da Coordenação (`coordenacao_cursos`: curso, coordenador, meta de fechamento, ordem), `app_settings` (configurações gerais; hoje, o crescimento da Meta Dia) e a função `salvar_cursos_coordenacao`. Já vem com os 18 cursos que estavam no código. |
+| 24 | `textos-e-parcela-leve.sql` | Valor da Parcela Leve (`course_price_settings.parcela_leve_entrada`, padrão R$ 79) também para o bot: nova versão de `bot_course_price_data()`. Os textos editáveis do Fechamento Diário e do Bom Dia usam `app_settings` e não precisam de tabela nova. Depois dos passos 16 e 23. |
+| 25 | `tarefas-prioridades.sql` | Prioridades das tarefas (`tarefas_prioridades`: nome, cor, ordem, padrão), editadas em Gestão → Prioridades das Tarefas, e a função `salvar_prioridades_tarefas` (renomear leva as tarefas junto; remover passa para a padrão). Já vem com Urgente, Alta (padrão), Média e Baixa. Depois do passo 6. |
 
 Limpezas únicas, só para o banco em produção (não precisam rodar num banco novo):
 

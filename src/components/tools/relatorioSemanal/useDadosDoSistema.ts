@@ -5,6 +5,7 @@ import { errorText } from '../../../lib/errors';
 import { allRows } from '../../../lib/supabasePages';
 import type { ReportDetail, Snapshot } from '../../../lib/relatorioSemanal/fromSystem';
 import { latestPerPeriodAndGroup } from '../../../lib/goalImportService';
+import { MISSING_TABLE_MESSAGE, isMissingPeriodsTable } from '../../../lib/academicPeriods';
 import {
   curvasDasMetas, GRUPOS_DA_CURVA, type CurvaExcel, type MetaDiaria, type MetaImportada,
 } from '../../../lib/relatorioSemanal/curvaMetas';
@@ -86,10 +87,10 @@ export function useDadosDoSistema(dataIso: string) {
             if (/bi_report_details/.test(errorText(err, ''))) return [] as ReportDetail[];
             throw err;
           }),
-          supabase.from('academic_period_deadlines').select('academic_period, closing_date'),
+          supabase.from('academic_periods').select('code, closing_date'),
           curvasImportadas(),
         ]);
-        if (deadlines.error) throw deadlines.error;
+        if (deadlines.error) throw isMissingPeriodsTable(deadlines.error) ? new Error(MISSING_TABLE_MESSAGE) : deadlines.error;
         if (cancelado) return;
         setDados({
           snaps: snaps.map((s) => ({
@@ -101,7 +102,7 @@ export function useDadosDoSistema(dataIso: string) {
             meta_final: numOrNull(s.meta_final),
           })),
           details,
-          deadlines: Object.fromEntries((deadlines.data ?? []).map((r) => [r.academic_period as string, r.closing_date as string])),
+          deadlines: Object.fromEntries((deadlines.data ?? []).filter((r) => r.closing_date).map((r) => [r.code as string, r.closing_date as string])),
           curvasMetas,
         });
       } catch (err) {

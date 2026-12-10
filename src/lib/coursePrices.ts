@@ -353,16 +353,25 @@ export interface ExtraBonus {
 // Parcela Leve (regulamento 26.1)
 // ---------------------------------------------------------------------------
 
-/** Valor pago nos meses com Parcela Leve. */
+/**
+ * Valor pago nos meses com Parcela Leve, quando nada foi configurado.
+ * O valor em uso fica em course_price_settings ("parcela_leve_entrada"), editável na Consulta de Preços.
+ */
 export const PARCELA_LEVE_ENTRY = 79;
+
+/** Valor de entrada válido (número > 0) ou o padrão. */
+export const parcelaLeveEntryOr = (value: unknown): number => {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : PARCELA_LEVE_ENTRY;
+};
 export const PARCELA_LEVE_OPTIONS = [1, 2, 3] as const;
 export type ParcelaLeveMonths = 0 | (typeof PARCELA_LEVE_OPTIONS)[number];
 
 export interface ParcelaLeve {
-  /** Quantas das primeiras mensalidades saem por R$ 79 (1, 2 ou 3). */
+  /** Quantas das primeiras mensalidades saem pelo valor de entrada (1, 2 ou 3). */
   months: number;
   entry: number;
-  /** Diferença diluída: (integral − 79) × meses. */
+  /** Diferença diluída: (integral − entrada) × meses. */
   diluted: number;
   /** Quantidade de parcelas da diluição: duração em meses − meses com oferta. */
   installments: number;
@@ -374,25 +383,32 @@ export interface ParcelaLeve {
 export const durationMonths = (offer: Pick<CourseOffer, 'durationSemesters'>): number | null =>
   offer.durationSemesters && offer.durationSemesters > 0 ? Math.round(offer.durationSemesters * 6) : null;
 
-/** Medicina não tem Parcela Leve; sem duração não dá para calcular; integral precisa ser maior que R$ 79. */
-export const parcelaLeveAvailable = (offer: CourseOffer): boolean =>
-  normalize(offer.courseName) !== 'MEDICINA' && (durationMonths(offer) ?? 0) > 6 && offer.fullPrice > PARCELA_LEVE_ENTRY;
+/** Medicina não tem Parcela Leve; sem duração não dá para calcular; integral precisa ser maior que a entrada. */
+export const parcelaLeveAvailable = (offer: CourseOffer, entry: number = PARCELA_LEVE_ENTRY): boolean =>
+  normalize(offer.courseName) !== 'MEDICINA' && (durationMonths(offer) ?? 0) > 6 && offer.fullPrice > entry;
 
 /**
- * Regulamento, item 9.4: parcela = (integral − 79) × meses ÷ (duração em meses − meses).
+ * Regulamento, item 9.4: parcela = (integral − entrada) × meses ÷ (duração em meses − meses). Entrada padrão R$ 79.
  * Ex.: Direito, integral R$ 2.164,52, 60 meses, Parcela Leve 3 → 2.085,52 × 3 ÷ 57 = R$ 109,76.
  * A parcela é sobre a mensalidade INTEGRAL (sem bolsa) e é somada às mensalidades seguintes.
  */
-export const computeParcelaLeve = (fullPrice: number, totalMonths: number, months: number): ParcelaLeve | null => {
-  if (!(months > 0) || !(totalMonths > months) || !(fullPrice > PARCELA_LEVE_ENTRY)) return null;
-  const diluted = round2((fullPrice - PARCELA_LEVE_ENTRY) * months);
+export const computeParcelaLeve = (
+  fullPrice: number,
+  totalMonths: number,
+  months: number,
+  entry: number = PARCELA_LEVE_ENTRY,
+): ParcelaLeve | null => {
+  if (!(months > 0) || !(totalMonths > months) || !(fullPrice > entry)) return null;
+  const diluted = round2((fullPrice - entry) * months);
   const installments = totalMonths - months;
-  return { months, entry: PARCELA_LEVE_ENTRY, diluted, installments, installment: round2(diluted / installments) };
+  return { months, entry, diluted, installments, installment: round2(diluted / installments) };
 };
 
 export interface QuoteOptions {
   extra?: ExtraBonus | null;
   parcelaLeveMonths?: number;
+  /** Valor dos meses com Parcela Leve (padrão PARCELA_LEVE_ENTRY). */
+  parcelaLeveEntry?: number;
 }
 
 export interface Quote {
@@ -409,8 +425,10 @@ export interface Quote {
   extra: ExtraBonus | null;
   /** Parcela Leve escolhida; os valores acima continuam SEM a parcela (ver withParcelaLeve). */
   parcelaLeve: ParcelaLeve | null;
-  /** Com Parcela Leve: o que se paga depois dos meses de R$ 79 (mensalidade com bolsa + parcela). */
+  /** Com Parcela Leve: o que se paga depois dos meses de entrada (mensalidade com bolsa + parcela). */
   afterParcelaLeve: { firstSemester: number | null; continuous: number | null } | null;
+  /** Valor de entrada da Parcela Leve usado nesta cotação (também no comparativo mês a mês). */
+  parcelaLeveEntry: number;
 }
 
 /**
@@ -440,8 +458,9 @@ export const computeQuote = (offer: CourseOffer, options: QuoteOptions | ExtraBo
   if (firstSemester !== null && continuous !== null && Math.abs(firstSemester - continuous) < 0.005) firstSemester = null;
 
   const months = durationMonths(offer);
-  const parcelaLeve = opts.parcelaLeveMonths && months && parcelaLeveAvailable(offer)
-    ? computeParcelaLeve(offer.fullPrice, months, opts.parcelaLeveMonths)
+  const entry = opts.parcelaLeveEntry ?? PARCELA_LEVE_ENTRY;
+  const parcelaLeve = opts.parcelaLeveMonths && months && parcelaLeveAvailable(offer, entry)
+    ? computeParcelaLeve(offer.fullPrice, months, opts.parcelaLeveMonths, entry)
     : null;
   const plus = (v: number | null) => (v === null || !parcelaLeve ? v : round2(v + parcelaLeve.installment));
   // Com Parcela Leve em todos os 6 meses do 1º semestre não sobra mês de 1º semestre com bolsa.
@@ -457,6 +476,7 @@ export const computeQuote = (offer: CourseOffer, options: QuoteOptions | ExtraBo
     extra: validExtra,
     parcelaLeve,
     afterParcelaLeve: parcelaLeve ? { firstSemester: firstAfter, continuous: plus(continuous) } : null,
+    parcelaLeveEntry: entry,
   };
 };
 
@@ -600,7 +620,8 @@ export const comparisonText = (quote: Quote, startMonth: number): string => {
   const lines: string[] = [];
 
   const plMonths = quote.parcelaLeve?.months ?? COMPARISON_DEFAULT_PARCELA_LEVE;
-  const withPl = parcelaLeveAvailable(offer) ? computeQuote(offer, { extra, parcelaLeveMonths: plMonths }) : null;
+  const entry = quote.parcelaLeveEntry;
+  const withPl = parcelaLeveAvailable(offer, entry) ? computeQuote(offer, { extra, parcelaLeveMonths: plMonths, parcelaLeveEntry: entry }) : null;
   const pl = withPl?.parcelaLeve;
   if (withPl && pl && withPl.afterParcelaLeve) {
     const after = withPl.afterParcelaLeve;
@@ -619,7 +640,7 @@ export const comparisonText = (quote: Quote, startMonth: number): string => {
     lines.push('*Sem Parcela Leve*');
   }
 
-  const without = computeQuote(offer, { extra });
+  const without = computeQuote(offer, { extra, parcelaLeveEntry: entry });
   const first = without.firstSemester ?? without.continuous;
   const short = total !== null && total <= 6;
   if (first !== null) {

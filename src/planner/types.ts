@@ -1,6 +1,7 @@
 export type UserRole = 'admin' | 'member';
 
-export type Priority = 'Urgente' | 'Alta' | 'Média' | 'Baixa';
+/** Nome de uma prioridade do cadastro (tarefas_prioridades; ver planner/utils/priorities.ts). */
+export type Priority = string;
 
 export type Recurrence = 'Nenhuma' | 'Segunda a Sexta' | 'Diariamente' | 'Semanalmente' | 'Mensalmente' | 'Personalizado';
 
@@ -27,12 +28,17 @@ export interface TaskComment {
   createdAt: string;
 }
 
+/** Tipos de campo do formulário de uma tarefa (rótulos em planner/utils/customFields.ts). */
+export type CustomFieldType = 'number' | 'text' | 'longtext' | 'boolean' | 'select' | 'date';
+
 export interface CustomFormField {
   id: string;
   label: string; // Ex: "Número de ligações totais"
-  type: 'number' | 'text';
+  type: CustomFieldType;
   required: boolean;
   placeholder?: string;
+  /** Só no tipo "Lista de opções": as escolhas possíveis. */
+  options?: string[];
 }
 
 export interface CustomFieldValue {

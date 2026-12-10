@@ -13,6 +13,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { buildXlsx } from '../simpleXlsx';
 import { parseLocalIso } from '../dates';
+import { faixaDoPercentual, limitesAtuais, type FaixaCor } from '../limites';
 import { BU_LABEL, norm, shortPeriod } from './labels';
 import {
   NS, all, kid, kids, parseXml, resizeTableBody, rowCells, serializeXml, setCell, setCellFill,
@@ -44,8 +45,9 @@ export const fmtPct = (v: Num) => (v === null ? VAZIO : `${Math.round(v)}%`);
 export const fmtPct1 = (v: Num) => (v === null ? VAZIO : `${v.toFixed(1).replace('.', ',')}%`);
 export const fmtDec1 = (v: Num) => (v === null ? VAZIO : v.toFixed(1).replace('.', ','));
 
-/** Verde ≥ 100%, âmbar 80–99%, vermelho abaixo de 80%. */
-export const corDaMeta = (pct: number) => (pct >= 100 ? COR.verde : pct >= 80 ? COR.ambar : COR.vermelho);
+/** Verde, âmbar ou vermelho pelo % da meta; faixas em Gestão → Limites e Alertas (padrão 100% e 80%). */
+export const corDaMeta = (pct: number, faixa: FaixaCor = limitesAtuais().relatorio) =>
+  ({ verde: COR.verde, amarelo: COR.ambar, vermelho: COR.vermelho })[faixaDoPercentual(pct, faixa)];
 const corDoSinal = (v: Num, neutra: string) => (v === null || v === 0 ? neutra : v > 0 ? COR.verde : COR.vermelho);
 
 /** "30 de novembro de 2026" (`maiuscula` = "30 de Novembro de 2026"). */

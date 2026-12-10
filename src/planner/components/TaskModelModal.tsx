@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, Lock, Plus, Repeat, Trash2, X, ClipboardList } from 'lucide-react';
 import { CustomFormField, Priority, Recurrence, TaskModel, TeamMember } from '../types.ts';
+import { FieldOptionsInput, FieldTypeSelect } from './CustomFieldControls.tsx';
+import { fieldDefinitionProblem, withType } from '../utils/customFields.ts';
 import { TaskModelInput, WEEKDAY_KEYS, ruleLabel } from '../services/taskModelService.ts';
 import { todayLocalIso } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
+import { usePrioridadesTarefas } from '../../hooks/usePrioridadesTarefas';
+import { defaultPriority, priorityOptions } from '../utils/priorities.ts';
 
 interface TaskModelModalProps {
   isOpen: boolean;
@@ -31,7 +35,6 @@ const REPEAT_OPTIONS: { value: RepeatOption; label: string }[] = [
   { value: 'Personalizado', label: 'Dias específicos' },
 ];
 
-const PRIORITIES: Priority[] = ['Urgente', 'Alta', 'Média', 'Baixa'];
 
 const todayIso = todayLocalIso;
 
@@ -50,7 +53,10 @@ function TaskModelForm({ model, defaultDate, canEdit, teamMembers, buckets, curr
   const [title, setTitle] = useState(model?.title ?? '');
   const [description, setDescription] = useState(model?.description ?? '');
   const [bucket, setBucket] = useState(model?.bucket ?? buckets[0] ?? 'Operacional');
-  const [priority, setPriority] = useState<Priority>(model?.priority ?? 'Alta');
+  const { prioridades } = usePrioridadesTarefas();
+  const [priorityChoice, setPriority] = useState<Priority | null>(model?.priority ?? null);
+  // Tarefa nova sem escolha: a prioridade padrão do cadastro (pode chegar depois de abrir).
+  const priority = priorityChoice ?? defaultPriority(prioridades);
   const [assigneeIds, setAssigneeIds] = useState<string[]>(model?.assigneeIds ?? (currentUserId ? [currentUserId] : []));
   const [recurrence, setRecurrence] = useState<RepeatOption>((model?.recurrence as RepeatOption) ?? 'Nenhuma');
   const [days, setDays] = useState<string[]>(model?.recurrenceDays ?? []);
@@ -104,7 +110,10 @@ function TaskModelForm({ model, defaultDate, canEdit, teamMembers, buckets, curr
     if (!assigneeIds.length) return 'Escolha pelo menos um responsável.';
     if (recurrence === 'Personalizado' && !days.length) return 'Escolha os dias da semana.';
     if (recurring && endDate && startDate && endDate < startDate) return 'A data final é antes do início.';
-    if (fields.some((f) => !f.label.trim())) return 'Todo campo do formulário precisa de um nome.';
+    for (const f of fields) {
+      const problem = fieldDefinitionProblem(f);
+      if (problem) return problem;
+    }
     return null;
   };
 
@@ -209,7 +218,7 @@ function TaskModelForm({ model, defaultDate, canEdit, teamMembers, buckets, curr
               <div>
                 <label className={label} htmlFor="tm-priority">Prioridade</label>
                 <select id="tm-priority" value={priority} onChange={(e) => setPriority(e.target.value as Priority)} disabled={readOnly} className={input}>
-                  {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                  {priorityOptions(prioridades, priority).map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
               </div>
             </div>
@@ -311,10 +320,12 @@ function TaskModelForm({ model, defaultDate, canEdit, teamMembers, buckets, curr
                   placeholder="Ex.: Número de ligações"
                   className={`${input} flex-1 min-w-[180px] py-1.5`}
                 />
-                <select value={f.type} onChange={(e) => updateField(f.id, { type: e.target.value as 'number' | 'text' })} disabled={readOnly} className={`${input} w-28 py-1.5`}>
-                  <option value="number">Número</option>
-                  <option value="text">Texto</option>
-                </select>
+                <FieldTypeSelect
+                  value={f.type}
+                  onChange={(type) => setFields((prev) => prev.map((x) => (x.id === f.id ? withType(x, type) : x)))}
+                  disabled={readOnly}
+                  className={`${input} w-36 py-1.5`}
+                />
                 <label className="flex items-center gap-1 text-xs text-slate-600">
                   <input type="checkbox" checked={f.required} onChange={(e) => updateField(f.id, { required: e.target.checked })} disabled={readOnly} />
                   Obrigatório
@@ -323,6 +334,14 @@ function TaskModelForm({ model, defaultDate, canEdit, teamMembers, buckets, curr
                   <button type="button" onClick={() => setFields((prev) => prev.filter((x) => x.id !== f.id))} className="p-1.5 text-slate-400 hover:text-red-600 rounded cursor-pointer" aria-label="Remover campo">
                     <Trash2 className="w-4 h-4" />
                   </button>
+                )}
+                {f.type === 'select' && (
+                  <FieldOptionsInput
+                    options={f.options ?? []}
+                    onChange={(options) => updateField(f.id, { options })}
+                    disabled={readOnly}
+                    className={`${input} basis-full py-1.5`}
+                  />
                 )}
               </div>
             ))}

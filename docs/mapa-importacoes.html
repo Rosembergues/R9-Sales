@@ -224,7 +224,7 @@ const N=[
  {id:'t6',c:2,r:6,t:'sales',s:'vendas lançadas',k:'oth'},
  {id:'t7',c:2,r:7,t:'price_imports + price_courses',s:'envios e cursos comparados',k:'oth'},
  {id:'t8',c:2,r:8,t:'course_price_tables',s:'tabela TD em JSON + modelo do texto',k:'oth'},
- {id:'t9',c:2,r:9,t:'academic_period_deadlines',s:'data limite de cada período',k:'oth'},
+ {id:'t9',c:2,r:9,t:'academic_periods',s:'períodos: data limite e em captação',k:'oth'},
  {id:'t10',c:2,r:10,t:'Nada é gravado',s:'imagem e .zip baixados',k:'none'},
  // telas
  {id:'v1',c:3,r:0.4,t:'Início (Home)',s:'quadros oficiais, meta do dia, ranking',k:'oth',b:[5,6]},
@@ -310,7 +310,8 @@ const MAN=[
  ['Lançar venda','formulário completo',T('oth','todos'),'sales','Vendas, Fechamento Diário, Ranking, Home, Relatório (boletos)'],
  ['Comparador de Preços','planilha da Análise da Concorrência',T('oth','admin'),'price_imports + price_courses + price_settings','Comparador'],
  ['Consulta de Preços → Tabela e texto','planilha TD (lida no navegador)',T('oth','admin'),'course_price_tables (JSON) + course_price_settings','Consulta de Preços e bot de WhatsApp (bot_course_price_data)'],
- ['Desempenho','data limite do período',T('oth','admin'),'academic_period_deadlines','Desempenho e Relatório (a Home não usa: ver ponto 5)'],
+ ['Gestão → Períodos Acadêmicos (ou Desempenho)','período, data limite, em captação/encerrado',T('oth','admin'),'academic_periods (período novo das importações entra sozinho)','Home (Ritmo nec.), Desempenho (Pacing), Relatório (curva), Importar/Gerenciar Metas (período padrão), Coordenação (Classificados)'],
+ ['Gestão → Cursos da Coordenação','cursos, coordenadores, meta de fechamento, crescimento',T('oth','admin'),'coordenacao_cursos + app_settings','Ferramentas → Coordenação (Desempenho de Cursos e Planilhas por Curso)'],
  ['Ferramentas → Coordenação','planilha de indicadores; Classificados + Trancados',T('oth','qualquer'),'nada','imagem e .zip baixados na hora']
 ];
 document.getElementById('tman').innerHTML=MAN.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${r[2]}</td><td><span class="mono">${esc(r[3])}</span></td><td>${esc(r[4])}</td></tr>`).join('');

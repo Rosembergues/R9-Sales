@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
-  Task, TeamMember, TagBucket, UserRole, Priority, TaskStatus, CustomFormField, CustomFieldValue, UserTaskSubmission,
+  Task, TeamMember, TagBucket, UserRole, Priority, TaskStatus, CustomFormField, CustomFieldValue, UserTaskSubmission, CustomFieldType,
 } from '../../types.ts';
+import { fieldDefinitionProblem } from '../../utils/customFields.ts';
 import { BUCKET_OPTIONS } from '../../data/bucketOptions.ts';
 import { errorText } from '../../../lib/errors';
+import { usePrioridadesTarefas } from '../../../hooks/usePrioridadesTarefas';
+import { priorityStyle } from '../../utils/priorities.ts';
 
 export interface TaskDetailModalProps {
   task: Task | null;
@@ -34,6 +37,7 @@ export function useTaskDetail(props: OpenTaskDetailProps) {
     buckets = BUCKET_OPTIONS, tagBuckets = [], modelInfo = null, onOpenModel,
   } = props;
   const isAdmin = userRole === 'admin';
+  const { prioridades } = usePrioridadesTarefas();
   const [newCommentText, setNewCommentText] = useState('');
   const [newTagInput, setNewTagInput] = useState('');
   const [isDeletingTask, setIsDeletingTask] = useState(false);
@@ -42,7 +46,8 @@ export function useTaskDetail(props: OpenTaskDetailProps) {
   // Estados para edição de campos customizados pelo admin
   const [isAddingField, setIsAddingField] = useState(false);
   const [fieldLabel, setFieldLabel] = useState('');
-  const [fieldType, setFieldType] = useState<'number' | 'text'>('number');
+  const [fieldType, setFieldType] = useState<CustomFieldType>('number');
+  const [fieldOptions, setFieldOptions] = useState<string[]>([]);
   const [fieldRequired, setFieldRequired] = useState(true);
 
   // Lista normalizada de responsáveis da tarefa
@@ -198,7 +203,7 @@ export function useTaskDetail(props: OpenTaskDetailProps) {
   const allAssignedCompleted = completedMembersCount >= totalMembersCount;
 
   // Atualizar input do formulário do membro selecionado com sanitização estrita
-  const handleInputChange = (fieldId: string, val: string, type: 'number' | 'text') => {
+  const handleInputChange = (fieldId: string, val: string, type: CustomFieldType) => {
     setCompletionError(null);
     setSuccessFeedback(null);
     if (type === 'number') {
@@ -750,12 +755,15 @@ export function useTaskDetail(props: OpenTaskDetailProps) {
       label: fieldLabel.trim(),
       type: fieldType,
       required: fieldRequired,
+      ...(fieldType === 'select' ? { options: fieldOptions } : {}),
     };
+    if (fieldDefinitionProblem(newField)) return;
     onUpdateTask({
       ...task,
       customFields: [...(task.customFields ?? []), newField],
     });
     setFieldLabel('');
+    setFieldOptions([]);
     setIsAddingField(false);
   };
 
@@ -769,19 +777,7 @@ export function useTaskDetail(props: OpenTaskDetailProps) {
   };
 
   // Helper para cor de prioridade
-  const getPriorityStyle = (p: Priority) => {
-    switch (p) {
-      case 'Urgente':
-        return 'bg-red-50 text-red-700 border-red-200';
-      case 'Alta':
-        return 'bg-orange-50 text-orange-700 border-orange-200';
-      case 'Média':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
-      case 'Baixa':
-      default:
-        return 'bg-gray-100 text-gray-700 border-gray-200';
-    }
-  };
+  const getPriorityStyle = (p: Priority) => priorityStyle(prioridades, p).badge;
 
   const currentSelectedSubmission = getMemberSubmission(selectedMemberId);
   const isCurrentSelectedCompleted = currentSelectedSubmission.completed;
@@ -852,8 +848,11 @@ export function useTaskDetail(props: OpenTaskDetailProps) {
     handleAddTag,
     handleRemoveTag,
     handleAddAdminCustomField,
+    fieldOptions,
+    setFieldOptions,
     handleRemoveAdminCustomField,
     getPriorityStyle,
+    prioridades,
     currentSelectedSubmission,
     isCurrentSelectedCompleted,
     selectedMemberObj,

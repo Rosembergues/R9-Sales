@@ -5,7 +5,7 @@ import { LocalSyncEngine } from '../../../lib/localCache';
 import { Goal, DatabaseGoalRecord, ConsultantGoalValues } from '../../../types';
 import { GoalFilePreview, GoalImportGroup, summarizeImportedGoals } from '../../../lib/goalImport';
 import { latestPerPeriodAndGroup } from '../../../lib/goalImportService';
-import { BU_KEYS, BuKey, WeightsMap, applyWeightedGoals, loadWeights, saveWeights, syncCurrentAndFutureGoals, todayIso, weightTotals } from '../../../lib/goalWeights';
+import { BU_KEYS, BuKey, NO_PERIOD_MESSAGE, WeightsMap, applyWeightedGoals, fetchDefaultAcademicPeriod, loadWeights, saveWeights, syncCurrentAndFutureGoals, todayIso, weightTotals } from '../../../lib/goalWeights';
 import { errorText } from '../../../lib/errors';
 import { GoalManagementPageProps, ConfigType, TeamConfig, emptyTeamConfig, getMonthBounds, getWeekBounds, BU_LABEL, toInt } from './shared';
 import type { GoalDailyRow, GoalImportRow } from '../../../lib/dbTypes';
@@ -118,7 +118,10 @@ export function useGoalManagement(props: GoalManagementPageProps) {
         academicPeriod:
           weekPeriod?.academic_period ||
           monthPeriod?.academic_period ||
-          emptyTeamConfig().academicPeriod,
+          (await fetchDefaultAcademicPeriod().catch((err: unknown) => {
+            console.warn('Período padrão indisponível:', err);
+            return '';
+          })),
       };
 
       setTeamConfig(base);
@@ -473,13 +476,19 @@ export function useGoalManagement(props: GoalManagementPageProps) {
     }
   };
 
+  /** Ciclo da semana/mês aberto; sem nenhum (cadastro vazio), a gravação para com o aviso. */
+  const requireAcademicPeriod = () => {
+    if (!teamConfig.academicPeriod) throw new Error(NO_PERIOD_MESSAGE);
+    return teamConfig.academicPeriod;
+  };
+
   const saveOperationalPeriod = async (
     type: 'month' | 'week',
     referenceStart: string,
     referenceEnd: string
   ) => {
     const payload = {
-      academic_period: teamConfig.academicPeriod || emptyTeamConfig().academicPeriod,
+      academic_period: requireAcademicPeriod(),
       period_type: type,
       reference_start: referenceStart,
       reference_end: referenceEnd,
@@ -545,7 +554,7 @@ export function useGoalManagement(props: GoalManagementPageProps) {
           type,
           reference_start: referenceStart,
           reference_end: referenceEnd,
-          academic_period: teamConfig.academicPeriod || emptyTeamConfig().academicPeriod,
+          academic_period: requireAcademicPeriod(),
           goal_period_id: goalPeriodId,
           target_bu_presencial: buPres,
           target_bu_digital: buDig,

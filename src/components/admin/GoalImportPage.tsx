@@ -7,11 +7,13 @@ import { latestPerPeriodAndGroup, saveGoalImport } from '../../lib/goalImportSer
 import { invalidateExcelGoals } from '../../hooks/useExcelGoals';
 import { syncCurrentAndFutureGoals } from '../../lib/goalWeights';
 import { errorText } from '../../lib/errors';
-import { StoredPreview, COMMON_PERIODS, formatNumber, buildPreview, ReviewItem, itemBlockingErrors } from './goalImport/shared';
+import { StoredPreview, formatNumber, buildPreview, ReviewItem, itemBlockingErrors } from './goalImport/shared';
 import { ReviewModal } from './goalImport/ReviewModal';
 import { TeachingModelCard } from './goalImport/TeachingModelCard';
 import { PreviewModal } from './goalImport/PreviewModal';
 import type { GoalDailyRow, GoalImportRow } from '../../lib/dbTypes';
+import { defaultPeriodCode, normalizePeriodCode, sortPeriodCodes } from '../../lib/academicPeriods';
+import { invalidateAcademicPeriods, loadAcademicPeriods } from '../../hooks/useAcademicPeriods';
 
 interface GoalImportPageProps {
   onBackToPlanner?: () => void;
@@ -23,8 +25,10 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const bulkInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('2026.4');
-  const [availablePeriods, setAvailablePeriods] = useState<string[]>(COMMON_PERIODS);
+  // Períodos: cadastro (Gestão → Períodos Acadêmicos) + os que já têm importação. Abre no período padrão.
+  const [selectedPeriod, setSelectedPeriod] = useState<string>('');
+  const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
+  const [closedPeriods, setClosedPeriods] = useState<Set<string>>(new Set());
   const [isAddingPeriod, setIsAddingPeriod] = useState(false);
   const [newPeriodInput, setNewPeriodInput] = useState('');
 
@@ -41,25 +45,29 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
   const posModels = useMemo(() => TEACHING_MODELS.filter(m => m.buKey === 'pos'), []);
   const tecnicoModels = useMemo(() => TEACHING_MODELS.filter(m => m.buKey === 'tecnico'), []);
 
+  const loadPeriods = useCallback(async () => {
+    const [catalog, imported] = await Promise.all([
+      loadAcademicPeriods().catch((err: unknown) => {
+        setToast({ type: 'error', message: errorText(err, 'Não foi possível carregar os períodos acadêmicos.') });
+        return { periods: [] };
+      }),
+      supabase.from('goal_imports').select('academic_period').eq('status', 'active'),
+    ]);
+    const codes = sortPeriodCodes([
+      ...catalog.periods.map(p => p.code),
+      ...((imported.data ?? []) as { academic_period: string | null }[]).map(p => p.academic_period ?? '').filter(Boolean),
+    ]);
+    setAvailablePeriods(codes);
+    setClosedPeriods(new Set(catalog.periods.filter(p => !p.is_active).map(p => p.code)));
+    setSelectedPeriod(current => current || defaultPeriodCode(catalog.periods) || codes[codes.length - 1] || '');
+  }, []);
+
+  useEffect(() => { loadPeriods(); }, [loadPeriods]);
+
   const loadCurrentImports = useCallback(async (period: string) => {
+    if (!period) { setPreviews({}); return; }
     try {
-      // 1. Períodos que têm importação
-      const { data: allPeriodsData } = await supabase
-        .from('goal_imports')
-        .select('academic_period')
-        .eq('status', 'active');
-
-      if (allPeriodsData && allPeriodsData.length > 0) {
-        const distinct = Array.from(
-          new Set([
-            ...COMMON_PERIODS,
-            ...allPeriodsData.map(p => p.academic_period).filter(Boolean),
-          ])
-        ).sort();
-        setAvailablePeriods(distinct);
-      }
-
-      // 2. Importações ativas do período escolhido
+      // Importações ativas do período escolhido
       const { data: imports, error } = await supabase
         .from('goal_imports')
         .select('id, academic_period, product, goal_group, file_name, imported_at, status')
@@ -127,12 +135,25 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const handleAddPeriod = (e: React.FormEvent) => {
+  /** "+ Outro": grava o período no cadastro (Gestão → Períodos Acadêmicos), em captação. */
+  const handleAddPeriod = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = newPeriodInput.trim().toUpperCase();
-    if (!clean) return;
+    const clean = normalizePeriodCode(newPeriodInput);
+    if (!clean) {
+      setToast({ type: 'error', message: 'Use o formato ano.número, como 2027.2.' });
+      return;
+    }
     if (!availablePeriods.includes(clean)) {
-      setAvailablePeriods(prev => [...prev, clean].sort());
+      const { error } = await supabase
+        .from('academic_periods')
+        .upsert({ code: clean, is_active: true }, { onConflict: 'code', ignoreDuplicates: true });
+      if (error) {
+        setToast({ type: 'error', message: errorText(error, 'Não foi possível cadastrar o período.') });
+        return;
+      }
+      invalidateAcademicPeriods();
+      setAvailablePeriods(prev => sortPeriodCodes([...prev, clean]));
+      setToast({ type: 'success', message: `Período ${clean} cadastrado. A data limite fica em Gestão → Períodos Acadêmicos.` });
     }
     setSelectedPeriod(clean);
     setNewPeriodInput('');
@@ -246,7 +267,9 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
     }
     const savedPeriods = Array.from(new Set(items.filter(i => i.status === 'saved').map(i => i.period)));
     if (savedPeriods.length) {
-      setAvailablePeriods(prev => Array.from(new Set([...prev, ...savedPeriods])).sort());
+      // Período novo entra no cadastro sozinho (gatilho no banco).
+      invalidateAcademicPeriods();
+      setAvailablePeriods(prev => sortPeriodCodes([...prev, ...savedPeriods]));
     }
     if (savedPeriods.length === 1 && savedPeriods[0] !== selectedPeriod) {
       setSelectedPeriod(savedPeriods[0]);
@@ -379,10 +402,13 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
               <button
                 key={period}
                 onClick={() => setSelectedPeriod(period)}
+                title={closedPeriods.has(period) ? 'Período encerrado' : undefined}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   selectedPeriod === period
                     ? 'bg-white text-blue-700 shadow-2xs border border-gray-200/60'
-                    : 'text-gray-600 hover:text-gray-900'
+                    : closedPeriods.has(period)
+                      ? 'text-gray-400 hover:text-gray-700'
+                      : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
                 {period}
@@ -392,7 +418,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
               <button
                 onClick={() => setIsAddingPeriod(true)}
                 className="px-2 py-1 text-xs text-blue-600 hover:text-blue-800 font-bold hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                title="Cadastrar outro período acadêmico"
+                title="Cadastrar outro período acadêmico (fica em Gestão → Períodos Acadêmicos)"
               >
                 + Outro
               </button>

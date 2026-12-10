@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { limitesAtuais } from '../../lib/limites';
 import { useForm } from 'react-hook-form';
 import { useAuth } from '../../context/AuthContext';
 import { AlertCircle, Clock } from 'lucide-react';
@@ -78,7 +79,7 @@ export default function Login({ onSwitchToSignUp, onForgotPassword }: LoginProps
             <div className="flex-1">
               <p className="font-semibold text-amber-950">Sessão encerrada por inatividade</p>
               <p className="mt-0.5 text-amber-800 leading-relaxed">
-                Por segurança, sua sessão foi finalizada após 3 horas sem interação. Realize login novamente para continuar.
+                Por segurança, sua sessão foi finalizada após {limitesAtuais().logoutHoras} {limitesAtuais().logoutHoras === 1 ? 'hora' : 'horas'} sem interação. Realize login novamente para continuar.
               </p>
             </div>
             <button

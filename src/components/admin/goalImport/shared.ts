@@ -1,9 +1,8 @@
 /** Tipos e auxiliares da tela Importar Metas. */
+import { PERIOD_CODE_RE } from '../../../lib/academicPeriods';
 import { GoalFilePreview, GoalImportGroup, GoalImportTotals, ParsedGoalFile, ParsedGoalRow, ModelMetadata, getModelMetadata } from '../../../lib/goalImport';
 
 export type StoredPreview = GoalFilePreview & { importId?: string };
-
-export const COMMON_PERIODS = ['2026.3', '2026.4', '2027.1'];
 
 export const formatDate = (value: string | null) =>
   value ? new Date(`${value}T12:00:00`).toLocaleDateString('pt-BR') : '—';
@@ -51,7 +50,7 @@ export interface ReviewItem {
 export const itemBlockingErrors = (item: ReviewItem, all: ReviewItem[]) => {
   const errors = [...item.parsed.errors.filter(e => !(item.group && e.startsWith('Não consegui identificar a modalidade')))];
   if (!item.group) errors.push('Escolha a modalidade deste arquivo.');
-  if (!/^\d{4}\.\d+$/.test(item.period)) errors.push('Período acadêmico inválido.');
+  if (!PERIOD_CODE_RE.test(item.period)) errors.push('Período acadêmico inválido.');
   const dup = all.find(o => o.key !== item.key && o.group === item.group && o.period === item.period);
   if (item.group && dup && all.indexOf(dup) < all.indexOf(item)) {
     errors.push(`Outro arquivo (${dup.parsed.fileName}) já está indo para ${getModelMetadata(item.group).title} ${item.period}.`);

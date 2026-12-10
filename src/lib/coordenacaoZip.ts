@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import { CURSOS, type filtrarClassificados, type separarTrancados } from './coordenacao';
+import type { filtrarClassificados, separarTrancados } from './coordenacao';
 import { buildXlsx } from './simpleXlsx';
 
 type Classificados = ReturnType<typeof filtrarClassificados>;
@@ -8,15 +8,18 @@ type Trancados = ReturnType<typeof separarTrancados>;
 const LARGURAS_CLASSIFICADOS = [16, 22, 20, 34, 38, 14, 18, 34, 38];
 const LARGURAS_TRANCADOS = [18, 34, 18, 36, 22, 32, 38, 24, 20, 22];
 
-/** Monta o .zip com uma pasta por curso: Inscritos, Trancados Adimplentes e Trancados Inadimplentes. */
-export function montarZipPorCurso(classificados: Classificados | null, trancados: Trancados | null): Uint8Array {
+/**
+ * Monta o .zip com uma pasta por curso: Inscritos, Trancados Adimplentes e Trancados Inadimplentes.
+ * `cursos` = cursos cadastrados (Gestão → Cursos da Coordenação), na ordem da lista.
+ */
+export function montarZipPorCurso(classificados: Classificados | null, trancados: Trancados | null, cursos: string[]): Uint8Array {
   const arquivos: Record<string, [Uint8Array, { level: 0 }]> = {};
   const add = (caminho: string, bytes: Uint8Array) => {
     // O .xlsx já é compactado; guardar sem recompressão deixa o zip mais rápido.
     arquivos[caminho] = [bytes, { level: 0 }];
   };
 
-  for (const curso of CURSOS) {
+  for (const curso of cursos) {
     if (classificados) {
       add(
         `${curso}/${curso}_Inscritos.xlsx`,

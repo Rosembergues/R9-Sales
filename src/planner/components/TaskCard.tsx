@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { Task, TeamMember, UserRole } from '../types.ts';
 import { getTodayISO } from '../utils/dateUtils.ts';
+import { usePrioridadesTarefas } from '../../hooks/usePrioridadesTarefas';
+import { priorityStyle } from '../utils/priorities.ts';
 
 interface TaskCardProps {
   task: Task;
@@ -35,6 +37,8 @@ export default function TaskCard({
   canManageTask,
 }: TaskCardProps) {
   const isAdmin = userRole === 'admin';
+  const { prioridades } = usePrioridadesTarefas();
+  const prio = priorityStyle(prioridades, task.priority);
   const canDrag = isAdmin || Boolean(canManageTask?.(task));
   const isConcluida = task.status === 'concluida';
   const isEmAndamento = task.status === 'em_andamento';
@@ -66,17 +70,7 @@ export default function TaskCard({
       return 'border-l-[3px] border-l-rose-500 border-rose-200/90 bg-rose-50/15 ring-1 ring-rose-400/20';
     }
 
-    switch (task.priority) {
-      case 'Urgente':
-        return 'border-l-[3px] border-l-rose-500';
-      case 'Alta':
-        return 'border-l-[3px] border-l-emerald-500';
-      case 'Média':
-        return 'border-l-[3px] border-l-blue-500';
-      case 'Baixa':
-      default:
-        return 'border-l-[3px] border-l-slate-300';
-    }
+    return prio.border;
   };
 
   // Contagem de progresso de submissões por múltiplos responsáveis
@@ -217,7 +211,7 @@ export default function TaskCard({
             )}
             {task.recurrence && task.recurrence !== 'Nenhuma' && <Repeat className="w-3 h-3 text-slate-400 shrink-0" aria-label="Tarefa recorrente" />}
             {isConcluida || isEmAndamento ? <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${isConcluida ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}>{isConcluida ? 'Concluída' : 'Em andamento'}</span> : null}
-            {!isConcluida && <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${task.priority === 'Urgente' ? 'bg-rose-50 text-rose-700' : task.priority === 'Alta' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{task.priority}</span>}
+            {!isConcluida && <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${prio.chip}`}>{task.priority}</span>}
           </div>
         </div>
       </div>

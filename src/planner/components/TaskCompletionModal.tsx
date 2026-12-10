@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, CheckCircle2, RotateCcw, Check, Loader2 } from 'lucide-react';
 import { Task, CustomFieldValue } from '../types.ts';
+import { CustomFieldInput } from './CustomFieldControls.tsx';
+import type { CustomFieldType } from '../types.ts';
 import { errorText } from '../../lib/errors';
 
 interface TaskCompletionModalProps {
@@ -50,7 +52,7 @@ function TaskCompletionModalContent({
     setValidationError(null);
   };
 
-  const handleInputChange = (fieldId: string, value: string, type: 'text' | 'number') => {
+  const handleInputChange = (fieldId: string, value: string, type: CustomFieldType) => {
     setValidationError(null);
     if (type === 'number') {
       const trimmed = value.trim();
@@ -202,20 +204,11 @@ function TaskCompletionModalContent({
                     <label className="block text-xs font-semibold text-gray-700">
                       {field.label} {field.required && <span className="text-red-500">*</span>}
                     </label>
-                    <input
-                      type={field.type === 'number' ? 'number' : 'text'}
-                      min={field.type === 'number' ? 0 : undefined}
-                      onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                      required={field.required}
-                      placeholder={
-                        field.placeholder ??
-                        (field.type === 'number' ? '0' : 'Digite a resposta...')
-                      }
+                    <CustomFieldInput
+                      field={field}
                       value={currentValue}
-                      onChange={(e) =>
-                        handleInputChange(field.id, e.target.value, field.type)
-                      }
-                      className="w-full text-xs border border-gray-300 rounded-lg px-3 py-2 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 bg-white"
+                      placeholder="Digite a resposta..."
+                      onChange={(v) => handleInputChange(field.id, v, field.type)}
                     />
                   </div>
                 );

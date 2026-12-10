@@ -1,4 +1,5 @@
 import { X, AlertCircle, CheckCircle2, MessageSquare, ShieldCheck, Sliders, Check, Users, RotateCcw, Loader2 } from 'lucide-react';
+import { CustomFieldInput } from '../CustomFieldControls.tsx';
 import { TaskStatus } from '../../types.ts';
 import type { TaskDetailState } from './useTaskDetail';
 
@@ -312,25 +313,11 @@ export default function MemberTaskView({ st }: { st: TaskDetailState }) {
                         <span className="text-red-500 font-bold">*</span>
                       )}
                     </label>
-                    <input
-                      type={field.type === 'number' ? 'number' : 'text'}
-                      min={field.type === 'number' ? 0 : undefined}
-                      onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                      required={field.required}
-                      disabled={isCurrentSelectedCompleted}
-                      placeholder={
-                        field.placeholder ??
-                        (field.type === 'number' ? '0' : 'Preencha aqui...')
-                      }
+                    <CustomFieldInput
+                      field={field}
                       value={currentVal}
-                      onChange={(e) =>
-                        handleInputChange(field.id, e.target.value, field.type)
-                      }
-                      className={`w-full text-xs border rounded-lg px-3 py-2 outline-none transition-all ${
-                        isCurrentSelectedCompleted
-                          ? 'bg-slate-100 text-slate-600 border-slate-200 cursor-not-allowed'
-                          : 'bg-white text-slate-900 border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20'
-                      }`}
+                      disabled={isCurrentSelectedCompleted}
+                      onChange={(v) => handleInputChange(field.id, v, field.type)}
                     />
                   </div>
                 );

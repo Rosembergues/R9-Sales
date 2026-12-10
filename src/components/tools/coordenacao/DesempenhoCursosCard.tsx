@@ -21,6 +21,8 @@ const COR_FUNDO: Record<CorDesempenho, string> = {
 const COLS = [203, 417, 77, 78, 86, 98];
 const TABELA_W = COLS.reduce((a, b) => a + b, 0);
 const LINHA_H = 26.8;
+// Espaço das linhas (cursos + Total) na arte: com mais de 18 cursos, as linhas encolhem para caber.
+const ALTURA_LINHAS = LINHA_H * 19;
 
 // Roboto Condensed vem do Google Fonts (index.html), então a arte sai igual em qualquer computador.
 const FONT = '"Roboto Condensed", "Aptos Narrow", "Arial Narrow", Arial, sans-serif';
@@ -67,6 +69,11 @@ export const DesempenhoCursosCard = forwardRef<HTMLDivElement, Props>(({ dados, 
     </th>
   );
 
+  const linhaH = Math.min(LINHA_H, ALTURA_LINHAS / (dados.linhas.length + 1));
+  const escala = linhaH / LINHA_H;
+  const tam: React.CSSProperties = { height: linhaH, fontSize: 17 * escala };
+  const e = { ...esq, ...tam };
+  const d = { ...dir, ...tam };
   const total: React.CSSProperties = { background: TEAL, fontWeight: 700 };
 
   return (
@@ -132,21 +139,21 @@ export const DesempenhoCursosCard = forwardRef<HTMLDivElement, Props>(({ dados, 
         <tbody>
           {dados.linhas.map((l) => (
             <tr key={l.curso}>
-              <td style={esq}>{l.coordenador}</td>
-              <td style={esq}>{l.curso}</td>
-              <td style={dir}>{formatarInteiro(l.metaDia)}</td>
-              <td style={dir}>{formatarInteiro(l.atual)}</td>
-              <td style={dir}>{formatarInteiro(l.metaFech)}</td>
-              <td style={{ ...dir, background: COR_FUNDO[l.cor] }}>{formatarPct(l.pct)}</td>
+              <td style={e}>{l.coordenador}</td>
+              <td style={e}>{l.curso}</td>
+              <td style={d}>{formatarInteiro(l.metaDia)}</td>
+              <td style={d}>{formatarInteiro(l.atual)}</td>
+              <td style={d}>{formatarInteiro(l.metaFech)}</td>
+              <td style={{ ...d, background: COR_FUNDO[l.cor] }}>{formatarPct(l.pct)}</td>
             </tr>
           ))}
           <tr>
-            <td style={{ ...esq, ...total }} />
-            <td style={{ ...esq, ...total, fontWeight: 400, fontSize: 19 }}>Total</td>
-            <td style={{ ...dir, ...total }}>{formatarInteiro(dados.total.metaDia)}</td>
-            <td style={{ ...dir, ...total }}>{formatarInteiro(dados.total.atual)}</td>
-            <td style={{ ...dir, ...total }}>{formatarInteiro(dados.total.metaFech)}</td>
-            <td style={{ ...dir, ...total }}>{formatarPct(dados.total.pct)}</td>
+            <td style={{ ...e, ...total }} />
+            <td style={{ ...e, ...total, fontWeight: 400, fontSize: 19 * escala }}>Total</td>
+            <td style={{ ...d, ...total }}>{formatarInteiro(dados.total.metaDia)}</td>
+            <td style={{ ...d, ...total }}>{formatarInteiro(dados.total.atual)}</td>
+            <td style={{ ...d, ...total }}>{formatarInteiro(dados.total.metaFech)}</td>
+            <td style={{ ...d, ...total }}>{formatarPct(dados.total.pct)}</td>
           </tr>
         </tbody>
       </table>

@@ -1,5 +1,7 @@
 import type { DatabaseGoalRecord, Goal, Sale, UserGoalData } from '../../types';
 import { stripAccents } from '../../lib/text';
+import { buDoGrupo, descricaoBu } from '../../lib/businessUnits';
+import { saleGoalGroup } from '../../lib/saleCycle';
 
 export type RankingOperation =
   | 'todos_produtos'
@@ -16,8 +18,8 @@ export const RANKING_OPERATION_OPTIONS: Array<{
 }> = [
   { value: 'todos_produtos', label: 'Todos os Produtos', description: 'Graduação + Pós + Técnico' },
   { value: 'graduacao_total', label: 'Graduação Total', description: 'BU Presencial + BU Digital' },
-  { value: 'bu_presencial', label: 'BU Presencial', description: 'Presencial, Semi e Ao Vivo' },
-  { value: 'bu_digital', label: 'BU Digital', description: 'EAD e FLEX' },
+  { value: 'bu_presencial', label: 'BU Presencial', description: descricaoBu('bu_presencial', 'e', true) },
+  { value: 'bu_digital', label: 'BU Digital', description: descricaoBu('bu_digital', 'e', true) },
   { value: 'pos', label: 'Pós-Graduação', description: 'Todas as modalidades de Pós' },
   { value: 'tecnico', label: 'Curso Técnico', description: 'Técnico Presencial' },
 ];
@@ -35,13 +37,12 @@ function getSaleRankingOperation(sale: Sale): Exclude<RankingOperation, 'todos_p
   if (product.includes('pos')) return 'pos';
   if (product.includes('tecnico') || modality.includes('tecnico')) return 'tecnico';
 
-  const isDigital = businessUnit.includes('digital')
-    || modality === 'ead'
-    || modality === 'flex'
-    || modality.includes('digital')
-    || modality.includes('dlex');
-
-  return isDigital ? 'bu_digital' : 'bu_presencial';
+  // BU pela modalidade (composição em businessUnits.ts), para valer também nas vendas antigas
+  // se uma modalidade mudar de BU. Modalidade desconhecida: a BU gravada na venda.
+  const group = modality ? saleGoalGroup(sale.custom_data?.main_product || sale.product_name, sale.custom_data?.modality) : null;
+  const bu = group ? buDoGrupo(group) : null;
+  if (bu) return bu;
+  return businessUnit.includes('digital') || modality.includes('digital') ? 'bu_digital' : 'bu_presencial';
 }
 
 export function saleMatchesRankingOperation(sale: Sale, operation: RankingOperation): boolean {

@@ -2,10 +2,13 @@ import { forwardRef, type CSSProperties, type ReactNode } from 'react';
 import { Target, CalendarDays, ChartColumnIncreasing, Trophy, Users } from 'lucide-react';
 import type { BusinessUnit, FunilSavaResult } from '../../lib/bomDia';
 import estacioLogo from '../../assets/estacio-logo.png';
+import { BOM_DIA_PADRAO, type BomDiaTextos } from '../../lib/textosEditaveis';
 
 interface BomDiaFullCardProps {
   presencial: FunilSavaResult | null;
   digital: FunilSavaResult | null;
+  /** Descrições das BUs e frase do rodapé (editáveis pelo admin; padrão = textos de antes). */
+  textos?: BomDiaTextos;
 }
 
 export const BOM_DIA_CARD_WIDTH = 1200;
@@ -23,10 +26,6 @@ const BU_LABEL: Record<BusinessUnit, string> = {
   digital: 'BU DIGITAL',
 };
 
-const BU_DESCRICAO: Record<BusinessUnit, string> = {
-  presencial: 'A BU Presencial contempla as modalidades Presencial, Semipresencial e Ao Vivo.',
-  digital: 'A BU Digital contempla a modalidade EAD e a FLEX.',
-};
 
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
 
@@ -55,7 +54,7 @@ function Dots({ cols, rows, style }: { cols: number; rows: number; style: CSSPro
   );
 }
 
-export const BomDiaFullCard = forwardRef<HTMLDivElement, BomDiaFullCardProps>(({ presencial, digital }, ref) => {
+export const BomDiaFullCard = forwardRef<HTMLDivElement, BomDiaFullCardProps>(({ presencial, digital, textos = BOM_DIA_PADRAO }, ref) => {
   const colunas: { bu: BusinessUnit; resultado: FunilSavaResult | null; col: number }[] = [
     { bu: 'presencial', resultado: presencial, col: 1 },
     { bu: 'digital', resultado: digital, col: 2 },
@@ -108,7 +107,7 @@ export const BomDiaFullCard = forwardRef<HTMLDivElement, BomDiaFullCardProps>(({
             <Users className="w-[46px] h-[46px] shrink-0" style={{ color: TEAL }} strokeWidth={1.6} />
             <div className="w-px self-stretch" style={{ background: `${NAVY}40` }} />
             <p className="text-[15px] leading-snug font-medium max-w-[300px]" style={{ color: NAVY }}>
-              {BU_DESCRICAO[bu]}
+              {textos[bu]}
             </p>
           </div>
         ))}
@@ -140,7 +139,7 @@ export const BomDiaFullCard = forwardRef<HTMLDivElement, BomDiaFullCardProps>(({
         style={{ background: NAVY }}
       >
         <Trophy className="w-[40px] h-[40px] shrink-0" style={{ color: TEAL }} strokeWidth={2} />
-        <p className="text-white font-black text-[25px] leading-none tracking-tight">VAMOS JUNTOS FAZER ACONTECER! 💪</p>
+        <p className="text-white font-black text-[25px] leading-none tracking-tight">{textos.rodape}</p>
       </div>
 
       {/* Rodapé */}

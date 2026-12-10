@@ -1,5 +1,6 @@
 import { cellDate } from './cells';
 import { stripAccents } from './text';
+import { BUS_GRADUACAO, buDoGrupo, descricaoBu } from './businessUnits';
 
 type GoalTeachingModel =
   | 'graduacao_presencial'
@@ -29,38 +30,40 @@ export interface ModelMetadata {
   buKey: BusinessUnitKey;
 }
 
+/** BU de uma modalidade da Graduação, pela composição em businessUnits.ts. */
+const daBu = (group: string): Pick<ModelMetadata, 'bu' | 'buKey'> => {
+  const bu = buDoGrupo(group) ?? 'bu_presencial';
+  return { bu: BUS_GRADUACAO[bu].nome, buKey: bu };
+};
+
 export const TEACHING_MODELS: ModelMetadata[] = [
   {
     id: 'graduacao_presencial',
     title: 'Graduação · Presencial',
     subtitle: 'Alunos com aulas 100% no campus físico',
     product: 'Graduação',
-    bu: 'BU Presencial',
-    buKey: 'bu_presencial',
+    ...daBu('graduacao_presencial'),
   },
   {
     id: 'graduacao_semipresencial',
     title: 'Graduação · Semipresencial',
     subtitle: 'Alunos com encontros presenciais e digitais',
     product: 'Graduação',
-    bu: 'BU Presencial',
-    buKey: 'bu_presencial',
+    ...daBu('graduacao_semipresencial'),
   },
   {
     id: 'graduacao_aovivo',
     title: 'Graduação · Ao Vivo',
     subtitle: 'Alunos com aulas síncronas transmitidas ao vivo',
     product: 'Graduação',
-    bu: 'BU Presencial',
-    buKey: 'bu_presencial',
+    ...daBu('graduacao_aovivo'),
   },
   {
     id: 'graduacao_ead',
     title: 'Graduação · EAD',
     subtitle: 'Ensino a distância 100% assíncrono',
     product: 'Graduação',
-    bu: 'BU Digital',
-    buKey: 'bu_digital',
+    ...daBu('graduacao_ead'),
   },
   {
     // O id histórico é "graduacao_dlex"; mantido para não quebrar importações já gravadas.
@@ -68,8 +71,7 @@ export const TEACHING_MODELS: ModelMetadata[] = [
     title: 'Graduação · Flex',
     subtitle: 'Modelo digital com laboratórios/práticas flexíveis',
     product: 'Graduação',
-    bu: 'BU Digital',
-    buKey: 'bu_digital',
+    ...daBu('graduacao_dlex'),
   },
   {
     id: 'pos_presencial',
@@ -112,7 +114,7 @@ export const getModelMetadata = (group: string): ModelMetadata => {
     return {
       id: 'graduacao_bu_presencial',
       title: 'Graduação · BU Presencial',
-      subtitle: 'Presencial + Semipresencial + Ao Vivo',
+      subtitle: descricaoBu('bu_presencial', ' + '),
       product: 'Graduação',
       bu: 'BU Presencial',
       buKey: 'bu_presencial',
@@ -122,7 +124,7 @@ export const getModelMetadata = (group: string): ModelMetadata => {
     return {
       id: 'graduacao_bu_digital',
       title: 'Graduação · BU Digital',
-      subtitle: 'EAD + DLEX',
+      subtitle: descricaoBu('bu_digital', ' + '),
       product: 'Graduação',
       bu: 'BU Digital',
       buKey: 'bu_digital',

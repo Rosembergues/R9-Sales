@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Download, AlertCircle, Loader2, FileText, Sparkles, Database } from 'lucide-react';
+import { Download, AlertCircle, Loader2, FileText, Sparkles, Database, Pencil } from 'lucide-react';
 import { bomDiaDoSistema, type BusinessUnit } from '../../lib/bomDia';
 import type { Snapshot } from '../../lib/relatorioSemanal/fromSystem';
 import { BomDiaFullCard, BOM_DIA_CARD_WIDTH } from './BomDiaFullCard';
@@ -7,6 +7,10 @@ import { addDaysIso, numbersDate, todayLocalIso } from '../../lib/dates';
 import { downloadUrl } from '../../lib/download';
 import { errorText } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../context/AuthContext';
+import { useTextosEditaveis } from '../../hooks/useTextosEditaveis';
+import { BOM_DIA_PADRAO, type BomDiaTextos } from '../../lib/textosEditaveis';
+import { TextosEditor } from '../common/TextosEditor';
 
 const BU_TITLE: Record<BusinessUnit, string> = {
   presencial: 'BU Presencial',
@@ -61,6 +65,10 @@ export const BomDiaGeneratorPage: React.FC = () => {
   const fullCardRef = useRef<HTMLDivElement | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const sistema = useMfinDoSistema(dataIso);
+  const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'admin';
+  const textos = useTextosEditaveis();
+  const [editingTexts, setEditingTexts] = useState(false);
 
   const cards = useMemo(
     () => ({
@@ -161,7 +169,33 @@ export const BomDiaGeneratorPage: React.FC = () => {
               );
             })}
         </div>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setEditingTexts(v => !v)}
+            className="ml-auto mb-1 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-600 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl cursor-pointer"
+            title="Trocar as descrições das BUs e a frase do rodapé da imagem (só admin)"
+          >
+            <Pencil className="w-3.5 h-3.5" /> Editar textos
+          </button>
+        )}
       </div>
+
+      {isAdmin && editingTexts && (
+        <TextosEditor<BomDiaTextos>
+          titulo="Textos do Bom Dia"
+          descricao="Aparecem na imagem gerada. A prévia abaixo muda depois de salvar."
+          campos={[
+            { key: 'presencial', label: 'Descrição da BU Presencial', longo: true },
+            { key: 'digital', label: 'Descrição da BU Digital', longo: true },
+            { key: 'rodape', label: 'Frase do rodapé', ajuda: 'Frase curta: o banner tem uma largura fixa.' },
+          ]}
+          valores={textos.bomDia}
+          padrao={BOM_DIA_PADRAO}
+          onSalvar={textos.salvarBomDia}
+          onFechar={() => setEditingTexts(false)}
+        />
+      )}
 
       {(sistema.error || atrasadas.length > 0) && (
         <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1">
@@ -220,7 +254,7 @@ export const BomDiaGeneratorPage: React.FC = () => {
               }}
               className="rounded-2xl overflow-hidden shadow-md"
             >
-              <BomDiaFullCard ref={fullCardRef} presencial={cards.presencial} digital={cards.digital} />
+              <BomDiaFullCard ref={fullCardRef} presencial={cards.presencial} digital={cards.digital} textos={textos.bomDia} />
             </div>
           </div>
 

@@ -1,17 +1,72 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Pencil, Upload } from 'lucide-react';
-import { DEFAULT_MESSAGE_TEMPLATE, INGRESS_TYPES, TEMPLATE_VARIABLES } from '../../../lib/coursePrices';
+import { DEFAULT_MESSAGE_TEMPLATE, INGRESS_TYPES, PARCELA_LEVE_ENTRY, TEMPLATE_VARIABLES, formatBRL } from '../../../lib/coursePrices';
 import { useDropZone } from '../../common/useDropZone';
 import type { CoursePriceLookupState } from './useCoursePriceLookup';
 import { tableName } from './CoursePriceLookupPage';
 
-/** Atualização da tabela (upload do .xlsx) e modelo do texto. Só admin. */
+/** Atualização da tabela (upload do .xlsx), modelo do texto e valor da Parcela Leve. Só admin. */
 export const CoursePriceAdminPanel: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => (
   <div className="space-y-3">
     <TableUpload st={st} />
     <TemplateEditor st={st} />
+    <ParcelaLeveEditor st={st} />
   </div>
 );
+
+/** Valor das primeiras mensalidades na Parcela Leve (definido pela companhia; já mudou antes). */
+const ParcelaLeveEditor: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
+  const editing = st.entryDraft !== null;
+  return (
+    <section className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">Valor da Parcela Leve</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Quanto o aluno paga nas primeiras mensalidades. A diferença é diluída nas seguintes. Vale no site e no bot do WhatsApp.
+          </p>
+        </div>
+        {!editing && (
+          <button type="button" onClick={st.startEditEntry} className="h-10 px-3 rounded-xl border border-gray-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer">
+            <Pencil className="w-3.5 h-3.5" /> Editar
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="block">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Valor (R$)</span>
+            <input
+              value={st.entryDraft ?? ''}
+              onChange={e => st.setEntryDraft(e.target.value)}
+              inputMode="decimal"
+              aria-label="Valor da Parcela Leve"
+              className={`h-11 w-32 px-3 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-[#0052cc]/40 ${st.entryDraftInvalid ? 'border-red-400' : 'border-gray-300'}`}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={st.commitEntry}
+            disabled={st.savingEntry || st.entryDraftInvalid}
+            className="h-11 px-4 rounded-xl bg-[#0052cc] hover:bg-[#00478f] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            {st.savingEntry && <Loader2 className="w-4 h-4 animate-spin" />} Salvar valor
+          </button>
+          <button type="button" onClick={() => st.setEntryDraft(String(PARCELA_LEVE_ENTRY))} className="h-11 px-4 rounded-xl border border-gray-200 text-xs font-semibold text-slate-600 cursor-pointer">
+            Restaurar padrão ({formatBRL(PARCELA_LEVE_ENTRY)})
+          </button>
+          <button type="button" onClick={st.cancelEditEntry} className="h-11 px-4 rounded-xl text-xs font-semibold text-slate-500 cursor-pointer">
+            Cancelar
+          </button>
+          {st.entryDraftInvalid && <p className="basis-full text-xs text-red-600">Digite um valor maior que zero (ex.: 79 ou 89,90).</p>}
+        </div>
+      ) : (
+        <p className="text-lg font-black text-slate-900">{formatBRL(st.parcelaLeveEntry)}</p>
+      )}
+      {st.entryMessage && <p className="text-xs text-slate-600">{st.entryMessage}</p>}
+    </section>
+  );
+};
 
 const TableUpload: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
   const { dragging, zoneProps, inputProps } = useDropZone({

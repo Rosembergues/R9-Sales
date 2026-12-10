@@ -15,6 +15,7 @@ import {
   normalizeBrPhone,
   normalizeSelection,
   parcelaLeveAvailable,
+  parcelaLeveEntryOr,
   optionsFor,
   renderMessage,
   whatsappLink,
@@ -23,12 +24,15 @@ import {
   type StoredCoursePriceTable,
   cachedCoursePriceTable,
   cachedMessageTemplate,
+  cachedParcelaLeveEntry,
   describeCoursePriceError,
   loadActiveCoursePriceTable,
   loadMessageTemplate,
+  loadParcelaLeveEntry,
   readCoursePriceFile,
   saveCoursePriceTable,
   saveMessageTemplate,
+  saveParcelaLeveEntry,
 } from '../../../lib/coursePricesService';
 import { errorText } from '../../../lib/errors';
 
@@ -39,6 +43,7 @@ export function useCoursePriceLookup() {
   // Tabela e modelo: abre com o que está no navegador e confere no servidor.
   const [table, setTable] = useState<StoredCoursePriceTable | null>(() => cachedCoursePriceTable());
   const [template, setTemplate] = useState<string>(() => cachedMessageTemplate() || DEFAULT_MESSAGE_TEMPLATE);
+  const [parcelaLeveEntry, setParcelaLeveEntry] = useState<number>(() => cachedParcelaLeveEntry());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -46,9 +51,10 @@ export function useCoursePriceLookup() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [t, tpl] = await Promise.all([loadActiveCoursePriceTable(), loadMessageTemplate()]);
+      const [t, tpl, entry] = await Promise.all([loadActiveCoursePriceTable(), loadMessageTemplate(), loadParcelaLeveEntry()]);
       setTable(t);
       setTemplate(tpl);
+      setParcelaLeveEntry(entry);
     } catch (e) {
       setLoadError(describeCoursePriceError(e));
     } finally {
@@ -91,15 +97,15 @@ export function useCoursePriceLookup() {
 
   const extraPctNumber = Number(extraPct.replace(',', '.'));
   const extraValid = extraEnabled && Number.isFinite(extraPctNumber) && extraPctNumber > 0 && extraPctNumber < 100;
-  // Parcela Leve: 0 = sem; 1, 2 ou 3 primeiras mensalidades por R$ 79.
+  // Parcela Leve: 0 = sem; 1, 2 ou 3 primeiras mensalidades pelo valor de entrada (padrão R$ 79).
   const [parcelaLeveMonths, setParcelaLeveMonths] = useState(0);
-  const canParcelaLeve = offer ? parcelaLeveAvailable(offer) : false;
+  const canParcelaLeve = offer ? parcelaLeveAvailable(offer, parcelaLeveEntry) : false;
 
   const quote = useMemo(() => {
     if (!offer) return null;
     const extra: ExtraBonus | null = extraValid ? { pct: extraPctNumber / 100, name: extraName, scope: extraScope } : null;
-    return computeQuote(offer, { extra, parcelaLeveMonths: canParcelaLeve ? parcelaLeveMonths : 0 });
-  }, [offer, extraValid, extraPctNumber, extraName, extraScope, canParcelaLeve, parcelaLeveMonths]);
+    return computeQuote(offer, { extra, parcelaLeveMonths: canParcelaLeve ? parcelaLeveMonths : 0, parcelaLeveEntry });
+  }, [offer, extraValid, extraPctNumber, extraName, extraScope, canParcelaLeve, parcelaLeveMonths, parcelaLeveEntry]);
 
   // Mensagem
   const [candidateName, setCandidateName] = useState('');
@@ -210,6 +216,31 @@ export function useCoursePriceLookup() {
     }
   };
 
+  // Valor da Parcela Leve (admin)
+  const [entryDraft, setEntryDraft] = useState<string | null>(null);
+  const [savingEntry, setSavingEntry] = useState(false);
+  const [entryMessage, setEntryMessage] = useState<string | null>(null);
+  const startEditEntry = () => { setEntryDraft(String(parcelaLeveEntry).replace('.', ',')); setEntryMessage(null); };
+  const cancelEditEntry = () => setEntryDraft(null);
+  const entryDraftNumber = entryDraft === null ? null : Number(entryDraft.trim().replace(',', '.'));
+  const entryDraftInvalid = entryDraftNumber !== null && !(Number.isFinite(entryDraftNumber) && entryDraftNumber > 0);
+  const commitEntry = async () => {
+    if (entryDraftNumber === null || entryDraftInvalid) return;
+    const value = parcelaLeveEntryOr(entryDraftNumber);
+    setSavingEntry(true);
+    setEntryMessage(null);
+    try {
+      await saveParcelaLeveEntry(value, currentUser?.id);
+      setParcelaLeveEntry(value);
+      setEntryDraft(null);
+      setEntryMessage('Valor salvo. Vale no site agora e no bot em até 1 minuto.');
+    } catch (e) {
+      setEntryMessage(describeCoursePriceError(e));
+    } finally {
+      setSavingEntry(false);
+    }
+  };
+
   return {
     // dados
     table, loading, loadError, refresh, offers,
@@ -229,6 +260,9 @@ export function useCoursePriceLookup() {
     // modelo (admin)
     template, templateDraft, setTemplateDraft, startEditTemplate, cancelEditTemplate, commitTemplate,
     savingTemplate, templateMessage,
+    // valor da Parcela Leve (admin)
+    parcelaLeveEntry, entryDraft, setEntryDraft, entryDraftInvalid, startEditEntry, cancelEditEntry, commitEntry,
+    savingEntry, entryMessage,
   };
 }
 

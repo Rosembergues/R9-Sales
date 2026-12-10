@@ -1,5 +1,6 @@
 import { Search, Users, Undo2 } from 'lucide-react';
 import type { GoalManagementState } from './useGoalManagement';
+import { descricaoBu } from '../../../lib/businessUnits';
 
 /** Tabela de metas de cada consultor, com ajuste manual e volta ao peso. */
 export default function ConsultantGoalsTable({ st }: { st: GoalManagementState }) {
@@ -45,11 +46,11 @@ export default function ConsultantGoalsTable({ st }: { st: GoalManagementState }
               <th className="text-left px-5 py-3 font-bold text-gray-600">Consultor</th>
               <th className="px-3 py-3 font-bold text-blue-700 text-center">
                 BU Presencial <br />
-                <span className="text-[10px] font-normal text-gray-400">Presencial / Semi / Ao Vivo</span>
+                <span className="text-[10px] font-normal text-gray-400">{descricaoBu('bu_presencial', ' / ', true)}</span>
               </th>
               <th className="px-3 py-3 font-bold text-emerald-700 text-center">
                 BU Digital <br />
-                <span className="text-[10px] font-normal text-gray-400">EAD / DLEX</span>
+                <span className="text-[10px] font-normal text-gray-400">{descricaoBu('bu_digital', ' / ', true)}</span>
               </th>
               <th className="px-3 py-3 font-bold text-purple-700 text-center">
                 Pós-Graduação <br />

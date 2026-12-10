@@ -46,7 +46,7 @@ async function rpc(name: string, args: Record<string, unknown> = {}): Promise<un
 async function loadTable(): Promise<BotTable | null> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
   const data = (await rpc('bot_course_price_data')) as
-    | { id?: string; offers?: CourseOffer[]; template?: string | null; uploaded_at?: string | null }
+    | { id?: string; offers?: CourseOffer[]; template?: string | null; uploaded_at?: string | null; parcela_leve_entrada?: unknown }
     | null;
   const table = data && data.id && Array.isArray(data.offers)
     ? {
@@ -54,6 +54,8 @@ async function loadTable(): Promise<BotTable | null> {
         offers: data.offers,
         template: typeof data.template === 'string' ? data.template : null,
         uploaded_at: typeof data.uploaded_at === 'string' ? data.uploaded_at : null,
+        // Só vem depois de rodar supabase/textos-e-parcela-leve.sql; sem ele, R$ 79.
+        parcelaLeveEntry: data.parcela_leve_entrada == null ? null : Number(data.parcela_leve_entrada),
       }
     : null;
   cache = { table, at: Date.now() };
