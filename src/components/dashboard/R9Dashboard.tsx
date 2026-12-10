@@ -631,9 +631,6 @@ export const R9Dashboard: React.FC = () => {
                     <Target className="w-3.5 h-3.5 text-blue-600" />
                     <span className="whitespace-nowrap">Gerenciar Metas</span>
                   </div>
-                  <span className="text-[10px] font-medium text-blue-200 bg-blue-500/10 border border-blue-500/20 px-1.5 py-0.5 rounded">
-                    metas
-                  </span>
                 </button>
 
                 <button
@@ -649,9 +646,6 @@ export const R9Dashboard: React.FC = () => {
                     <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
                     <span className="whitespace-nowrap">Importar Metas</span>
                   </div>
-                  <span className="text-[10px] font-medium text-emerald-200 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
-                    arquivos
-                  </span>
                 </button>
 
 
@@ -696,13 +690,9 @@ export const R9Dashboard: React.FC = () => {
                     <Users className="w-3.5 h-3.5 text-blue-600" />
                     <span className="whitespace-nowrap">Gerenciar Equipe</span>
                   </div>
-                  {pendingProfiles.length > 0 ? (
+                  {pendingProfiles.length > 0 && (
                     <span className="text-[10px] font-bold text-amber-950 bg-amber-400 px-1.5 py-0.5 rounded" title="Cadastros aguardando autorização">
                       {pendingProfiles.length} pendente{pendingProfiles.length > 1 ? 's' : ''}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-medium text-purple-200 bg-purple-500/10 border border-purple-500/20 px-1.5 py-0.5 rounded">
-                      perfis
                     </span>
                   )}
                 </button>
