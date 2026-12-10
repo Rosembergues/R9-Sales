@@ -21,7 +21,9 @@ export function usePlannerData(props: PlannerProps) {
   const [isLoadingTasks, setIsLoadingTasks] = useState(true);
 
   // RBAC: Perfil real do usuário logado consultado na tabela 'perfis' do Supabase
-  const [realUserRole, setRealUserRole] = useState<'admin' | 'membro'>('membro');
+  // Começa pelo que o R9 Hub já sabe (viewRole 'admin' só existe para admin), para a
+  // proteção abaixo não mandar o admin de Gerenciar Tags para o calendário antes da consulta voltar.
+  const [realUserRole, setRealUserRole] = useState<'admin' | 'membro'>(globalViewRole === 'admin' ? 'admin' : 'membro');
   // Modo de visualização para simulação e validação (Exclusivo para Administrador)
   const [simulatedRole, setSimulatedRole] = useState<UserRole>(globalViewRole === 'membro' ? 'member' : 'admin');
 
