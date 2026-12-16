@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { allRows } from '../lib/supabasePages';
 import { errorText, isMissingDbObject } from '../lib/errors';
 import {
+  CONVERT_FUNCTION,
   MISSING_PROMISES_MESSAGE,
   PROMISES_TABLE,
   type PaymentPromise,
@@ -70,6 +71,19 @@ export function usePaymentPromises() {
     return { ok: true };
   };
 
+  /** Converte em venda. Qualquer autorizado pode, mesmo sem ser o dono da promessa. */
+  const convert = async (id: string, saleId?: string): Promise<Result> => {
+    const { data, error: err } = await supabase.rpc(CONVERT_FUNCTION, { p_id: id, p_sale_id: saleId ?? null });
+    if (err || !data) {
+      if (isMissingDbObject(err, [CONVERT_FUNCTION])) {
+        return { ok: false, error: 'Falta atualizar o banco: rode supabase/promessas-pagamento.sql de novo no Supabase.' };
+      }
+      return { ok: false, error: friendly(err, 'Não foi possível marcar a promessa como convertida.') };
+    }
+    replaceRow(data as PaymentPromise);
+    return { ok: true };
+  };
+
   const remove = async (id: string): Promise<Result> => {
     const { error: err } = await supabase.from(PROMISES_TABLE).delete().eq('id', id);
     if (err) return { ok: false, error: friendly(err, 'Não foi possível excluir a promessa.') };
@@ -77,5 +91,5 @@ export function usePaymentPromises() {
     return { ok: true };
   };
 
-  return { promises, loading, error, reload, save, setStatus, remove };
+  return { promises, loading, error, reload, save, setStatus, convert, remove };
 }

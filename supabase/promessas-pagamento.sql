@@ -18,6 +18,7 @@
 -- Quem vê: todos os autorizados (igual às vendas).
 -- Quem cadastra: qualquer autorizado, para si ou para um colega.
 -- Quem altera/exclui: o consultor da promessa, quem cadastrou ou um admin.
+-- Quem converte em venda: qualquer autorizado (converter_promessa_pagamento).
 -- =====================================================================
 
 create table if not exists public.payment_promises (
@@ -115,3 +116,33 @@ create policy "Dono, autor ou admin excluem promessas" on public.payment_promise
   using (seller_id = auth.uid()::text or created_by = auth.uid()::text or public.is_admin_user());
 
 grant select, insert, update, delete on public.payment_promises to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Conversão em venda: qualquer autorizado converte qualquer promessa pendente
+-- (o candidato pode pagar com outro consultor). Só muda a situação para
+-- 'convertida' e guarda a venda; editar, desistir e excluir continuam só
+-- com o consultor da promessa, quem cadastrou ou admin (políticas acima).
+-- ---------------------------------------------------------------------
+create or replace function public.converter_promessa_pagamento(p_id uuid, p_sale_id text default null)
+returns public.payment_promises
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_row public.payment_promises;
+begin
+  if not public.is_approved_user() then
+    raise exception 'Só usuários autorizados convertem promessas.';
+  end if;
+  update public.payment_promises
+     set status = 'convertida', sale_id = nullif(trim(coalesce(p_sale_id, '')), '')
+   where id = p_id and status = 'pendente'
+  returning * into v_row;
+  if v_row.id is null then
+    raise exception 'Promessa não encontrada ou já não está pendente.';
+  end if;
+  return v_row;
+end;
+$$;
+
+revoke all on function public.converter_promessa_pagamento(uuid, text) from public, anon;
+grant execute on function public.converter_promessa_pagamento(uuid, text) to authenticated;

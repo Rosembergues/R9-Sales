@@ -43,10 +43,11 @@ const searchKey = (v: string) => stripAccents(v).toLowerCase();
 export const PaymentPromisesPage: React.FC = () => {
   const { currentUser, profiles } = useAuth();
   const { sales } = useSales();
-  const { promises, loading, error, save, setStatus, remove } = usePaymentPromises();
+  const { promises, loading, error, save, setStatus, convert, remove } = usePaymentPromises();
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('pendente');
-  const [onlyMine, setOnlyMine] = useState(currentUser?.role !== 'admin');
+  // Todo mundo vê as promessas da equipe; "Minhas" é só um filtro opcional.
+  const [onlyMine, setOnlyMine] = useState(false);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<PaymentPromise | 'new' | null>(null);
   const [converting, setConverting] = useState<PaymentPromise | null>(null);
@@ -105,7 +106,7 @@ export const PaymentPromisesPage: React.FC = () => {
   };
 
   const handleConverted = async (p: PaymentPromise, saleId?: string) => {
-    await run(() => setStatus(p.id, 'convertida', saleId), `${p.candidate_name} convertido em venda.`);
+    await run(() => convert(p.id, saleId), `${p.candidate_name} convertido em venda.`);
   };
 
   return (
@@ -149,8 +150,8 @@ export const PaymentPromisesPage: React.FC = () => {
             ))}
           </div>
           <div className="flex bg-gray-100 rounded-xl p-1">
-            <button onClick={() => setOnlyMine(true)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${onlyMine ? 'bg-white text-[#0052cc] shadow-sm' : 'text-gray-600'}`}>Minhas</button>
             <button onClick={() => setOnlyMine(false)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${!onlyMine ? 'bg-white text-[#0052cc] shadow-sm' : 'text-gray-600'}`}>Equipe</button>
+            <button onClick={() => setOnlyMine(true)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${onlyMine ? 'bg-white text-[#0052cc] shadow-sm' : 'text-gray-600'}`}>Minhas</button>
           </div>
           <div className="relative flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -235,7 +236,8 @@ export const PaymentPromisesPage: React.FC = () => {
                       <td className="px-4 py-3 text-gray-500 max-w-[260px]"><span className="line-clamp-2">{p.notes || '—'}</span></td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
-                          {p.status === 'pendente' && editable && (
+                          {/* Converter: qualquer pessoa da equipe (o candidato pode pagar com outro consultor). */}
+                          {p.status === 'pendente' && (
                             existingSale ? (
                               <button
                                 onClick={() => handleConverted(p, existingSale.id)}

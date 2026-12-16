@@ -36,6 +36,8 @@ export type PaymentPromiseInput = Pick<
 >;
 
 export const PROMISES_TABLE = 'payment_promises';
+/** Função do banco que converte (qualquer autorizado pode). */
+export const CONVERT_FUNCTION = 'converter_promessa_pagamento';
 
 export const MISSING_PROMISES_MESSAGE =
   'A tabela de Promessas de Pagamento ainda não existe no banco. Rode supabase/promessas-pagamento.sql no Supabase.';
