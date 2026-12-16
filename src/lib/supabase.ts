@@ -36,8 +36,3 @@ export const authRedirectAtStartup = readAuthRedirect();
 export const supabase: SupabaseClient = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
-
-/** Mantido para os módulos que pedem o cliente por função. */
-export function getSupabaseClient(): SupabaseClient {
-  return supabase;
-}

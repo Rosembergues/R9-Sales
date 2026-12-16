@@ -1,16 +1,14 @@
 import { supabase } from '../lib/supabase';
 import { cachedLoader, useCachedLoader } from '../lib/supabasePages';
+import { isMissingDbObject } from '../lib/errors';
 import { DEFAULT_PRIORITIES, isTone, type PriorityDef } from '../planner/utils/priorities';
 
 export const MISSING_PRIORITIES_MESSAGE =
   'O cadastro de prioridades ainda não existe no banco. Rode supabase/tarefas-prioridades.sql no Supabase.';
 
-export const isMissingPrioritiesTable = (err: unknown) => {
-  const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : String(err ?? '');
-  return /(tarefas_prioridades|salvar_prioridades_tarefas)/.test(msg) && /(does not exist|schema cache|not find)/i.test(msg);
-};
+export const isMissingPrioritiesTable = (err: unknown) => isMissingDbObject(err, ['tarefas_prioridades', 'salvar_prioridades_tarefas']);
 
-export interface PrioridadesState {
+interface PrioridadesState {
   prioridades: PriorityDef[];
   /** A tabela ainda não foi criada: as telas usam a lista de antes. */
   faltaTabela: boolean;

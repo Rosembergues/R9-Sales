@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useSales } from '../../../context/SalesContext';
-import { supabase } from '../../../lib/supabase';
-import { LocalSyncEngine } from '../../../lib/localCache';
-import { getRealSaleDate, normalizeRemoteSale } from '../../../lib/salesMapper';
+import { getRealSaleDate } from '../../../lib/salesMapper';
 import { toLocalIso, parseLocalIso } from '../../../lib/dates';
 import { errorText } from '../../../lib/errors';
-import { getRankingOperationTarget, parseGoalData, saleMatchesRankingOperation } from '../../ranking/rankingUtils';
-import type { DatabaseGoalRecord, RemoteSaleRow, Sale, UserGoalData } from '../../../types';
+import { getRankingOperationTarget, saleMatchesRankingOperation } from '../../ranking/rankingUtils';
+import { loadRankingData, type RankingData } from '../../ranking/loadRankingData';
+import type { Sale } from '../../../types';
 import type { BoletosRanking } from '../../../lib/relatorioSemanal/types';
 
-const GOAL_TYPES = ['mensal', 'month'];
 
 /**
  * Ranking de boletos (Graduação Total) do mês da data escolhida, com as mesmas regras
@@ -19,7 +17,7 @@ const GOAL_TYPES = ['mensal', 'month'];
 export function useBoletosDoMes(dataIso: string) {
   const { profiles } = useAuth();
   const { sales: contextSales } = useSales();
-  const [remote, setRemote] = useState<{ sales: Sale[]; goals: Record<string, UserGoalData> } | null>(null);
+  const [remote, setRemote] = useState<RankingData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,31 +33,11 @@ export function useBoletosDoMes(dataIso: string) {
     (async () => {
       setLoading(true);
       setError(null);
+      // Sem isto, um erro no mês novo deixaria o ranking do mês anterior entrar no relatório.
+      setRemote(null);
       try {
-        const goals: Record<string, UserGoalData> = {};
-        for (const g of LocalSyncEngine.getGoals() ?? []) {
-          if (GOAL_TYPES.includes(g.type as string) && g.reference_start && g.reference_start >= range.startIso && g.reference_start <= range.endIso) {
-            goals[g.user_id] = parseGoalData(g);
-          }
-        }
-        const { data: goalsData, error: goalsError } = await supabase
-          .from('goals')
-          .select('*')
-          .in('type', GOAL_TYPES)
-          .gte('reference_start', range.startIso)
-          .lte('reference_start', range.endIso);
-        if (goalsError) throw goalsError;
-        for (const g of (goalsData ?? []) as DatabaseGoalRecord[]) if (g.user_id) goals[g.user_id] = parseGoalData(g);
-
-        // Margem de 24h para o fuso; o filtro exato é feito pela data da venda abaixo.
-        const qStart = new Date(range.start.getTime() - 86400000).toISOString();
-        const qEnd = new Date(range.end.getTime() + 86400000).toISOString();
-        const { data: salesData, error: salesError } = await supabase
-          .from('sales')
-          .select('*')
-          .or(`and(sale_date.gte.${qStart},sale_date.lte.${qEnd}),and(created_at.gte.${qStart},created_at.lte.${qEnd})`);
-        if (salesError) throw salesError;
-        if (!cancelado) setRemote({ sales: ((salesData ?? []) as RemoteSaleRow[]).map(normalizeRemoteSale), goals });
+        const data = await loadRankingData(range, 'month');
+        if (!cancelado) setRemote(data);
       } catch (err) {
         if (!cancelado) setError(errorText(err, 'Não consegui carregar as vendas do mês.'));
       } finally {

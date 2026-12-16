@@ -322,11 +322,10 @@ export async function applyWeightedGoals(periods: GoalPeriod[], userIds: string[
       periodId = data.id;
     }
 
-    const types = p.type === 'month' ? ['month', 'mensal'] : ['week', 'semanal'];
     const { data: existingGoals, error: goalsError } = await supabase
       .from('goals')
       .select('*')
-      .in('type', types)
+      .eq('type', p.type)
       .eq('reference_start', p.start);
     if (goalsError) throw goalsError;
 

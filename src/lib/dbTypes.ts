@@ -89,13 +89,10 @@ export interface PriceCourseRow {
 /** Conteúdo do JSON public.tarefas.campos_customizados. */
 export interface TaskCustomJson {
   fields?: unknown;
-  customFields?: unknown;
   values?: unknown;
-  customFieldValues?: unknown;
   assigneeIds?: unknown;
   recurrenceDays?: unknown;
   userSubmissions?: unknown;
-  user_submissions?: unknown;
   completed_by_admin?: boolean;
   completedByAdmin?: boolean;
   finalizada_por_admin?: boolean;
@@ -106,46 +103,18 @@ export interface TaskCustomJson {
 export interface TaskDbRow {
   id: string | number;
   titulo?: string | null;
-  title?: string | null;
   descricao?: string | null;
-  description?: string | null;
   prioridade?: string | null;
-  priority?: string | null;
   recorrencia?: string | null;
-  recurrence?: string | null;
   bucket?: string | null;
-  categoria?: string | null;
   status?: string | null;
-  tags?: string[] | string | null;
+  tags?: string[] | null;
   data_inicio?: string | null;
-  start_date?: string | null;
-  startDate?: string | null;
   data_fim?: string | null;
-  end_date?: string | null;
-  endDate?: string | null;
   data_agendada?: string | null;
-  scheduled_date?: string | null;
-  scheduledDate?: string | null;
   campos_customizados?: TaskCustomJson | unknown[] | null;
-  custom_fields?: TaskCustomJson | unknown[] | null;
-  valores_customizados?: unknown;
   comentarios?: unknown;
-  comments?: unknown;
-  responsaveis_ids?: unknown;
-  assigned_to_ids?: unknown;
-  assignees?: unknown;
   responsavel_id?: string | null;
-  assigned_to?: string | null;
-  assignedTo?: string | null;
-  dias_recorrencia?: unknown;
-  recurrence_days?: unknown;
-  recurrenceDays?: unknown;
-  submissoes_usuarios?: unknown;
-  user_submissions?: unknown;
-  userSubmissions?: unknown;
-  completed_by_admin?: boolean | null;
-  finalizada_por_admin?: boolean | null;
-  completedByAdmin?: boolean | null;
   modelo_id?: string | null;
   data_prevista?: string | null;
 }
@@ -170,30 +139,10 @@ export interface TaskModelDbRow {
   atualizado_em?: string;
 }
 
-/** public.profiles lido pelo Planejamento (aceita nomes antigos da tabela "perfis"). */
-export interface PlannerProfileDbRow {
-  id: string;
-  nome?: string | null;
-  name?: string | null;
-  full_name?: string | null;
-  email?: string | null;
-  funcao?: string | null;
-  role?: string | null;
-  avatar_color?: string | null;
-  avatarColor?: string | null;
-  created_at?: string;
-  createdAt?: string;
-}
-
 /** public.tags_bucket com os nomes alternativos aceitos na leitura. */
 export interface TagDbRow extends Partial<TagBucketRow> {
   id: string;
+  /** Colunas antigas que ainda existem em tags_bucket (o site grava em color e nome). */
   cor?: string | null;
-  tag_color?: string | null;
-  descricao?: string | null;
   name?: string | null;
-  tag?: string | null;
-  bucket?: string | null;
-  titulo?: string | null;
-  createdAt?: string;
 }

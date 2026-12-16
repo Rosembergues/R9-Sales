@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Check, GraduationCap, Info, Plus, Ro
 import { supabase } from '../../lib/supabase';
 import { errorText } from '../../lib/errors';
 import { type CursoCoordenacao, validarCursos } from '../../lib/coordenacao';
+import { novaChave, useDraftListActions } from '../common/draftList';
 import { coordenacaoError, invalidateCoordenacaoConfig, loadCoordenacaoConfig } from '../../hooks/useCoordenacaoCursos';
 
 /** Linha em edição: a meta fica como texto para aceitar vazio e vírgula. */
@@ -13,7 +14,6 @@ interface Draft {
   meta: string;
 }
 
-const novaChave = () => `c-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const metaTexto = (v: number | null) => (v === null ? '' : String(v).replace('.', ','));
 const parseMeta = (texto: string): number | null => {
   const bruto = texto.trim();
@@ -29,7 +29,7 @@ const pctParaFator = (texto: string) => {
 };
 
 const toDrafts = (cursos: CursoCoordenacao[]): Draft[] =>
-  cursos.map(c => ({ key: novaChave(), curso: c.curso, coordenador: c.coordenador, meta: metaTexto(c.metaFechamento) }));
+  cursos.map(c => ({ key: novaChave('c'), curso: c.curso, coordenador: c.coordenador, meta: metaTexto(c.metaFechamento) }));
 
 const fromDrafts = (drafts: Draft[]): CursoCoordenacao[] =>
   drafts.map(d => ({
@@ -82,17 +82,8 @@ export const CoordenacaoCursosPage: React.FC = () => {
   const erros = useMemo(() => validarCursos(atual, fator), [atual, fator]);
   const alterado = crescimento !== saved.crescimento || JSON.stringify(atual) !== JSON.stringify(saved.cursos);
 
-  const mudar = (key: string, patch: Partial<Draft>) => setDrafts(ds => ds.map(d => (d.key === key ? { ...d, ...patch } : d)));
-  const mover = (index: number, delta: number) =>
-    setDrafts(ds => {
-      const alvo = index + delta;
-      if (alvo < 0 || alvo >= ds.length) return ds;
-      const next = [...ds];
-      [next[index], next[alvo]] = [next[alvo], next[index]];
-      return next;
-    });
-  const remover = (key: string) => setDrafts(ds => ds.filter(d => d.key !== key));
-  const adicionar = () => setDrafts(ds => [...ds, { key: novaChave(), curso: '', coordenador: '', meta: '' }]);
+  const { mudar, mover, remover, adicionar: adicionarLinha } = useDraftListActions(setDrafts);
+  const adicionar = () => adicionarLinha(() => ({ key: novaChave('c'), curso: '', coordenador: '', meta: '' }));
 
   const salvar = async () => {
     setTentouSalvar(true);

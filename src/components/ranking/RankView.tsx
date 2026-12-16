@@ -1,16 +1,16 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSales } from '../../context/SalesContext';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
-import { LocalSyncEngine } from '../../lib/localCache';
-import { getRealSaleDate, normalizeRemoteSale } from '../../lib/salesMapper';
-import { Sale, DatabaseGoalRecord, UserGoalData } from '../../types';
+import { getRealSaleDate } from '../../lib/salesMapper';
+import { errorText } from '../../lib/errors';
+import { loadRankingData } from './loadRankingData';
+import { Sale, UserGoalData } from '../../types';
 import { ModalityMultiFilter } from './ModalityMultiFilter';
 import { RankingOperationSelector } from './RankingOperationSelector';
-import { getRankingOperationTarget, parseGoalData, RANKING_OPERATION_OPTIONS, saleMatchesRankingOperation, type RankingOperation } from './rankingUtils';
+import { getRankingOperationTarget, RANKING_OPERATION_OPTIONS, saleMatchesRankingOperation, type RankingOperation } from './rankingUtils';
 import { Trophy, Crown, Flame, RotateCw, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { toLocalIso } from '../../lib/dates';
-import type { RemoteSaleRow } from '../../types';
 
 interface RankLeaderboardEntry {
   seller_id: string;
@@ -46,13 +46,14 @@ const localIso = toLocalIso;
 /** Ranking da equipe por semana ou por mês (antes eram dois arquivos quase iguais). */
 export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
   const isMonth = period === 'mensal';
-  const goalTypes = isMonth ? ['mensal', 'month'] : ['semanal', 'week'];
+  const goalType = isMonth ? 'month' : 'week';
   const { sales: contextSales } = useSales();
   const { profiles, currentUser } = useAuth();
 
   const [isLoading, setIsLoading] = useState(false);
   const [goalsMap, setGoalsMap] = useState<Record<string, UserGoalData>>({});
   const [remoteSales, setRemoteSales] = useState<Sale[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Navegação entre semanas (0 = atual, -1 = semana passada, -2 = duas semanas atrás...)
   const [offset, setOffset] = useState<number>(0);
@@ -116,90 +117,29 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
     };
   }, [offset, isMonth]);
 
-  // 1. Metas semanais (public.goals) e vendas
+  // 1. Metas e vendas do período, direto do banco (todas as páginas).
+  // Só a resposta da consulta mais recente vale: trocar de semana rápido não mistura períodos.
+  const requestRef = useRef(0);
   const loadData = useCallback(async () => {
+    const request = ++requestRef.current;
     setIsLoading(true);
     try {
-      // Metas semanais de public.goals
-      const { data: goalsData, error: goalsError } = await supabase
-        .from('goals')
-        .select('*')
-        .in('type', goalTypes)
-        .gte('reference_start', range.startIso)
-        .lte('reference_start', range.endIso);
-
-      const localGoals = LocalSyncEngine.getGoals();
-      const newGoalsMap: Record<string, UserGoalData> = {};
-
-      // Começa pelo que está guardado no navegador
-      if (localGoals && localGoals.length > 0) {
-        localGoals.forEach(g => {
-          if (
-            goalTypes.includes(g.type as string) &&
-            g.reference_start &&
-            g.reference_start >= range.startIso &&
-            g.reference_start <= range.endIso
-          ) {
-            newGoalsMap[g.user_id] = parseGoalData(g);
-          }
-        });
-      }
-
-      // O que vem do banco substitui o cache local
-      if (!goalsError && goalsData && goalsData.length > 0) {
-        (goalsData as DatabaseGoalRecord[]).forEach(g => {
-          if (g.user_id) {
-            newGoalsMap[g.user_id] = parseGoalData(g);
-          }
-        });
-      }
-      setGoalsMap(newGoalsMap);
-
-      // 1 & 2. Consulta vendas no Supabase priorizando a data real da venda (sale_date)
-      // Converte as datas da semana para limites de busca com margem de 24h para fuso horário
-      const queryStart = new Date(range.start.getTime() - 24 * 60 * 60 * 1000).toISOString();
-      const queryEnd = new Date(range.end.getTime() + 24 * 60 * 60 * 1000).toISOString();
-
-      let fetchedRows: RemoteSaleRow[] = [];
-      try {
-        const { data: salesData, error: salesError } = await supabase
-          .from('sales')
-          .select('*')
-          .or(`and(sale_date.gte.${queryStart},sale_date.lte.${queryEnd}),and(created_at.gte.${queryStart},created_at.lte.${queryEnd})`)
-          .order('created_at', { ascending: false });
-
-        if (!salesError && salesData) {
-          fetchedRows = salesData;
-        } else {
-          // Fallback resiliente caso haja erro de sintaxe no .or() ou cache do schema
-          const { data: fallbackSales, error: fallbackErr } = await supabase
-            .from('sales')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .limit(1000);
-          if (!fallbackErr && fallbackSales) {
-            fetchedRows = fallbackSales;
-          }
-        }
-      } catch {
-        const { data: fallbackAll } = await supabase
-          .from('sales')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(1000);
-        if (fallbackAll) fetchedRows = fallbackAll;
-      }
-
-      if (fetchedRows.length > 0) {
-        const normalized = fetchedRows.map(row => normalizeRemoteSale(row));
-        setRemoteSales(normalized);
-      }
+      const data = await loadRankingData(range, goalType);
+      if (request !== requestRef.current) return;
+      setGoalsMap(data.goals);
+      setRemoteSales(data.sales);
+      setLoadError(null);
     } catch (err) {
       console.error(`Erro ao carregar dados do ranking ${period}:`, err);
+      if (request !== requestRef.current) return;
+      // Sem os dados do banco o ranking ficaria pela metade: mostra o aviso em vez de números errados.
+      setGoalsMap({});
+      setRemoteSales([]);
+      setLoadError(errorText(err, 'Não foi possível carregar as vendas e metas deste período.'));
     } finally {
-      setIsLoading(false);
+      if (request === requestRef.current) setIsLoading(false);
     }
-  }, [range, goalTypes.join()]);
+  }, [range, goalType]);
 
   // 4. Inscrição Realtime no canal do Supabase para as tabelas 'goals' e 'sales'
   useEffect(() => {
@@ -504,6 +444,12 @@ export const RankView: React.FC<{ period: RankPeriod }> = ({ period }) => {
           </div>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          {loadError} Toque em atualizar para tentar de novo.
+        </div>
+      )}
 
       <RankingOperationSelector
         value={selectedOperation}

@@ -1,7 +1,8 @@
+import type { PlannerSection as SecaoDoPlanejamento } from '../../planner/components/planner/shared';
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useSales } from '../../context/SalesContext';
-import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator, CalendarRange, GraduationCap, Flag, Gauge, Settings } from 'lucide-react';
+import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator, CalendarRange, GraduationCap, Flag, Gauge, Settings, CalendarClock } from 'lucide-react';
 import { HomeDashboard } from './HomeDashboard';
 import { getTodayBrDate, getSaleDateBr } from '../../lib/salesMapper';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -19,6 +20,7 @@ const AcademicPeriodsPage = lazy(() => import('../admin/AcademicPeriodsPage').th
 const MessageRepository = lazy(() => import('../messages/MessageRepository').then(m => ({ default: m.MessageRepository })));
 const LiveTeamLeaderboard = lazy(() => import('../ranking/LiveTeamLeaderboard').then(m => ({ default: m.LiveTeamLeaderboard })));
 const SalesSpreadsheetTable = lazy(() => import('../sales/SalesSpreadsheetTable').then(m => ({ default: m.SalesSpreadsheetTable })));
+const PaymentPromisesPage = lazy(() => import('../sales/PaymentPromisesPage').then(m => ({ default: m.PaymentPromisesPage })));
 const DailyClosingView = lazy(() => import('../sales/DailyClosingView').then(m => ({ default: m.DailyClosingView })));
 const Planner = lazy(() => import('../../planner/components/Planner'));
 const PriceComparatorPage = lazy(() => import('../prices/PriceComparatorPage').then(m => ({ default: m.PriceComparatorPage })));
@@ -41,6 +43,7 @@ type DashboardTab =
   | 'home'
   | 'canvas'
   | 'fechamento_diario'
+  | 'promessas_pagamento'
   | 'resumo'
   | 'rank_semanal'
   | 'planner'
@@ -60,7 +63,8 @@ type DashboardTab =
   | 'prioridades_tarefas'
   | 'limites';
 
-type PlannerSection = 'calendar' | 'queue' | 'my_tasks' | 'tasks' | 'tags';
+/** Seções do Planejamento que têm endereço próprio (o Balanço é a aba planner_summary). */
+type PlannerSection = Exclude<SecaoDoPlanejamento, 'summary'>;
 
 const readDashboardRoute = (pathname = window.location.pathname): { tab: DashboardTab; plannerSection: PlannerSection } => {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/';
@@ -68,6 +72,7 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
     '/': { tab: 'home', plannerSection: 'calendar' },
     '/vendas': { tab: 'canvas', plannerSection: 'calendar' },
     '/vendas/fechamento-diario': { tab: 'fechamento_diario', plannerSection: 'calendar' },
+    '/vendas/promessas-pagamento': { tab: 'promessas_pagamento', plannerSection: 'calendar' },
     '/rotina/calendario': { tab: 'planner', plannerSection: 'calendar' },
     '/rotina/fila': { tab: 'planner', plannerSection: 'queue' },
     '/rotina/minhas-tarefas': { tab: 'planner', plannerSection: 'my_tasks' },
@@ -123,6 +128,7 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
     home: '/',
     canvas: '/vendas',
     fechamento_diario: '/vendas/fechamento-diario',
+    promessas_pagamento: '/vendas/promessas-pagamento',
     resumo: '/resultados/desempenho',
     rank_semanal: '/resultados/ranking',
     comparador_precos: '/ferramentas/comparador-precos',
@@ -157,6 +163,8 @@ export const R9Dashboard: React.FC = () => {
   const [viewRole, setViewRole] = useState<'admin' | 'membro'>(
     currentUser?.role === 'admin' ? 'admin' : 'membro'
   );
+  /** Admin vendo como admin: libera Gestão de Metas, Configurações e os botões de gerenciar. */
+  const isAdminView = isActualAdmin && viewRole === 'admin';
   const [activeTab, setActiveTab] = useState<DashboardTab>(() => readDashboardRoute().tab);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => isPhoneWidth());
   const [isPlannerMenuOpen, setIsPlannerMenuOpen] = useState(() => readDashboardRoute().tab === 'planner' || readDashboardRoute().tab === 'planner_summary');
@@ -188,12 +196,12 @@ export const R9Dashboard: React.FC = () => {
   }, [activeTab, plannerSection]);
 
   useEffect(() => {
-    if (activeTab === 'canvas' || activeTab === 'fechamento_diario') setIsSalesMenuOpen(true);
+    if (activeTab === 'canvas' || activeTab === 'fechamento_diario' || activeTab === 'promessas_pagamento') setIsSalesMenuOpen(true);
     if (activeTab === 'planner' || activeTab === 'planner_summary') setIsPlannerMenuOpen(true);
     if (activeTab === 'resumo' || activeTab === 'rank_semanal') setIsPerformanceMenuOpen(true);
     if (activeTab.startsWith('ferramentas_') || activeTab === 'comparador_precos' || activeTab === 'mensagens') setIsToolsMenuOpen(true);
-    if (isActualAdmin && viewRole === 'admin' && GESTAO_TABS.includes(activeTab)) setIsAdminMenuOpen(true);
-    if (isActualAdmin && viewRole === 'admin' && isConfigScreen(activeTab, plannerSection)) setIsConfigMenuOpen(true);
+    if (isAdminView && GESTAO_TABS.includes(activeTab)) setIsAdminMenuOpen(true);
+    if (isAdminView && isConfigScreen(activeTab, plannerSection)) setIsConfigMenuOpen(true);
   }, [activeTab, plannerSection, isActualAdmin, viewRole]);
 
   useEffect(() => {
@@ -208,7 +216,7 @@ export const R9Dashboard: React.FC = () => {
 
   // Proteção: quem não é admin (ou está no modo consultor) não vê o Gerenciar Equipe
   useEffect(() => {
-    if ((!isActualAdmin || viewRole === 'membro') && (GESTAO_TABS.includes(activeTab) || isConfigScreen(activeTab, plannerSection))) {
+    if (!isAdminView && (GESTAO_TABS.includes(activeTab) || isConfigScreen(activeTab, plannerSection))) {
       setActiveTab('home');
       setPlannerSection('calendar');
     }
@@ -361,8 +369,8 @@ export const R9Dashboard: React.FC = () => {
                 <button onClick={() => setActiveTab('resumo')} title="Resultados" aria-label="Resultados" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><TrendingUp className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('ferramentas_consulta_precos')} title="Consulta de Preços" aria-label="Consulta de Preços" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${activeTab === 'ferramentas_consulta_precos' ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><Calculator className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('ferramentas_bom_dia')} title="Ferramentas" aria-label="Ferramentas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Wrench className="w-4 h-4" /></button>
-                {isActualAdmin && viewRole === 'admin' && <button onClick={() => setActiveTab('metas')} title="Gestão de Metas" aria-label="Gestão de Metas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Shield className="w-4 h-4" /></button>}
-                {isActualAdmin && viewRole === 'admin' && <button onClick={() => setActiveTab('periodos')} title="Configurações" aria-label="Configurações" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${isConfigScreen(activeTab, plannerSection) ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><Settings className="w-4 h-4" /></button>}
+                {isAdminView && <button onClick={() => setActiveTab('metas')} title="Gestão de Metas" aria-label="Gestão de Metas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><Shield className="w-4 h-4" /></button>}
+                {isAdminView && <button onClick={() => setActiveTab('periodos')} title="Configurações" aria-label="Configurações" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${isConfigScreen(activeTab, plannerSection) ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><Settings className="w-4 h-4" /></button>}
               </div>
             )}
 
@@ -374,7 +382,7 @@ export const R9Dashboard: React.FC = () => {
                   onClick={() => setIsSalesMenuOpen((open) => !open)}
                   aria-expanded={isSalesMenuOpen}
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                    activeTab === 'canvas' || activeTab === 'fechamento_diario'
+                    activeTab === 'canvas' || activeTab === 'fechamento_diario' || activeTab === 'promessas_pagamento'
                       ? 'bg-blue-500/15 text-blue-200 font-semibold'
                       : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
@@ -417,6 +425,21 @@ export const R9Dashboard: React.FC = () => {
                     <span>Fechamento Diário</span>
                   </div>
                   <span className="text-[11px] font-bold text-indigo-600">{boletosDoDiaCount}</span>
+                </button>
+
+                <button
+                  id="nav-promessas-pagamento"
+                  onClick={() => setActiveTab('promessas_pagamento')}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                    activeTab === 'promessas_pagamento'
+                      ? 'bg-blue-500/15 text-blue-200 font-semibold'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <CalendarClock className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Promessas de Pagamento</span>
+                  </div>
                 </button>
 
                 </div>}
@@ -599,7 +622,7 @@ export const R9Dashboard: React.FC = () => {
               </div>
             )}
 
-            {isActualAdmin && viewRole === 'admin' && !isSidebarCollapsed && (
+            {isAdminView && !isSidebarCollapsed && (
               <div className="space-y-1 pt-2">
                 <button
                   id="nav-administracao-section"
@@ -653,7 +676,7 @@ export const R9Dashboard: React.FC = () => {
               </div>
             )}
 
-            {isActualAdmin && viewRole === 'admin' && !isSidebarCollapsed && (
+            {isAdminView && !isSidebarCollapsed && (
               <div className="space-y-1 pt-2">
                 <button
                   id="nav-configuracoes-section"
@@ -863,6 +886,8 @@ export const R9Dashboard: React.FC = () => {
               />
             )}
 
+            {activeTab === 'promessas_pagamento' && <PaymentPromisesPage />}
+
             {activeTab === 'rank_semanal' && (
               <div className="space-y-6 animate-in fade-in duration-200">
                 <LiveTeamLeaderboard period="semanal" />
@@ -873,7 +898,7 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'metas_importacao' && (
               <div className="animate-in fade-in duration-200">
-                {isActualAdmin && viewRole === 'admin' ? (
+                {isAdminView ? (
                   <GoalImportPage onBackToPlanner={() => setActiveTab('canvas')} />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
@@ -890,7 +915,7 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'periodos' && (
               <div className="animate-in fade-in duration-200">
-                {isActualAdmin && viewRole === 'admin' ? (
+                {isAdminView ? (
                   <AcademicPeriodsPage />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
@@ -907,7 +932,7 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'limites' && (
               <div className="animate-in fade-in duration-200">
-                {isActualAdmin && viewRole === 'admin' ? (
+                {isAdminView ? (
                   <LimitesPage />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
@@ -924,7 +949,7 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'prioridades_tarefas' && (
               <div className="animate-in fade-in duration-200">
-                {isActualAdmin && viewRole === 'admin' ? (
+                {isAdminView ? (
                   <PrioridadesTarefasPage />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
@@ -941,7 +966,7 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'coordenacao_cursos' && (
               <div className="animate-in fade-in duration-200">
-                {isActualAdmin && viewRole === 'admin' ? (
+                {isAdminView ? (
                   <CoordenacaoCursosPage />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
@@ -959,11 +984,11 @@ export const R9Dashboard: React.FC = () => {
             {activeTab === 'mensagens' && <MessageRepository />}
 
             {activeTab === 'comparador_precos' && (
-              <PriceComparatorPage canManage={isActualAdmin && viewRole === 'admin'} />
+              <PriceComparatorPage canManage={isAdminView} />
             )}
 
             {activeTab === 'ferramentas_consulta_precos' && (
-              <CoursePriceLookupPage canManage={isActualAdmin && viewRole === 'admin'} />
+              <CoursePriceLookupPage canManage={isAdminView} />
             )}
 
             {activeTab === 'ferramentas_bom_dia' && <BomDiaGeneratorPage />}
@@ -973,8 +998,8 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'equipe' && (
               <div className="animate-in fade-in duration-200">
-                {isActualAdmin && viewRole === 'admin' ? (
-                  <UsersProfilesTable onBackToPlanner={() => setActiveTab('canvas')} />
+                {isAdminView ? (
+                  <UsersProfilesTable />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">
                     <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
@@ -997,7 +1022,7 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'metas' && (
               <div className="animate-in fade-in duration-200">
-                {isActualAdmin && viewRole === 'admin' ? (
+                {isAdminView ? (
                   <GoalManagementPage onBackToPlanner={() => setActiveTab('canvas')} />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center max-w-md mx-auto my-12 space-y-4">

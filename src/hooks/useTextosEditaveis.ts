@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
 import { cachedLoader } from '../lib/supabasePages';
-import { errorText } from '../lib/errors';
+import { readAppSettings, saveAppSetting } from '../lib/appSettings';
 import {
   BOM_DIA_PADRAO,
   FECHAMENTO_PADRAO,
@@ -19,62 +18,52 @@ export interface TextosEditaveis {
 
 const PADRAO: TextosEditaveis = { fechamento: FECHAMENTO_PADRAO, bomDia: BOM_DIA_PADRAO };
 
-const MISSING_TABLE_MESSAGE = 'A tabela app_settings ainda não existe no banco. Rode supabase/coordenacao-cursos.sql no Supabase.';
-const isMissingTable = (msg: string) => /app_settings/.test(msg) && /(does not exist|schema cache|not find)/i.test(msg);
-
 /** Textos do Fechamento Diário e do Bom Dia (app_settings); sem nada gravado, os padrões. */
 const loader = cachedLoader(async (): Promise<TextosEditaveis> => {
-  const { data, error } = await supabase
-    .from('app_settings')
-    .select('key, value')
-    .in('key', [TEXTOS_KEYS.fechamento, TEXTOS_KEYS.bomDia]);
-  if (error) throw error;
-  const byKey = new Map((data ?? []).map(r => [r.key as string, r.value as unknown]));
+  const byKey = await readAppSettings([TEXTOS_KEYS.fechamento, TEXTOS_KEYS.bomDia]);
   return {
     fechamento: juntarFechamento(byKey.get(TEXTOS_KEYS.fechamento)),
     bomDia: juntarBomDia(byKey.get(TEXTOS_KEYS.bomDia)),
   };
 });
 
-/** Grava um grupo de textos (só admin; o banco recusa os demais). */
-async function salvarTextos(key: string, value: object) {
-  const { data: auth } = await supabase.auth.getUser();
-  const { error } = await supabase.from('app_settings').upsert({
-    key,
-    value,
-    updated_at: new Date().toISOString(),
-    updated_by: auth.user?.id ?? null,
-  });
-  if (error) {
-    const msg = errorText(error, 'Não foi possível salvar os textos.');
-    throw new Error(isMissingTable(msg) ? MISSING_TABLE_MESSAGE : msg);
-  }
+/** Telas abertas que mostram os textos: recebem a versão nova quando o admin salva. */
+const listeners = new Set<(t: TextosEditaveis) => void>();
+
+/** Grava um grupo de textos (só admin; o banco recusa os demais) e avisa as telas abertas. */
+async function salvarTextos(key: string, value: object, aplicar: (t: TextosEditaveis) => TextosEditaveis) {
+  await saveAppSetting(key, value, 'Não foi possível salvar os textos.');
   loader.invalidate();
+  setUltimos(aplicar(ultimos));
 }
+
+let ultimos: TextosEditaveis = PADRAO;
+const setUltimos = (t: TextosEditaveis) => {
+  ultimos = t;
+  listeners.forEach(fn => fn(t));
+};
 
 /**
  * Textos editáveis com o salvar. Se a leitura falhar, a tela segue com os padrões
  * (o Fechamento e o Bom Dia não podem parar por causa de um texto).
  */
 export function useTextosEditaveis() {
-  const [textos, setTextos] = useState<TextosEditaveis>(PADRAO);
+  const [textos, setTextos] = useState<TextosEditaveis>(ultimos);
 
   useEffect(() => {
-    let alive = true;
+    listeners.add(setTextos);
     loader.load()
-      .then(t => { if (alive) setTextos(t); })
+      .then(setUltimos)
       .catch(err => console.warn('Textos editáveis: usando os padrões.', err));
-    return () => { alive = false; };
+    return () => { listeners.delete(setTextos); };
   }, []);
 
   const salvarFechamento = useCallback(async (value: FechamentoTextos) => {
-    await salvarTextos(TEXTOS_KEYS.fechamento, value);
-    setTextos(t => ({ ...t, fechamento: juntarFechamento(value) }));
+    await salvarTextos(TEXTOS_KEYS.fechamento, value, t => ({ ...t, fechamento: juntarFechamento(value) }));
   }, []);
 
   const salvarBomDia = useCallback(async (value: BomDiaTextos) => {
-    await salvarTextos(TEXTOS_KEYS.bomDia, value);
-    setTextos(t => ({ ...t, bomDia: juntarBomDia(value) }));
+    await salvarTextos(TEXTOS_KEYS.bomDia, value, t => ({ ...t, bomDia: juntarBomDia(value) }));
   }, []);
 
   return { ...textos, salvarFechamento, salvarBomDia };

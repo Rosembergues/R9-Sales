@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { Sale } from '../types';
-import { supabase, getSupabaseClient } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { LocalSyncEngine } from '../lib/localCache';
 import { normalizeRemoteSale, buildSalePayload, logSupabaseError } from '../lib/salesMapper';
 import {
@@ -80,10 +80,10 @@ function describeSaveError(error: { code?: string; message?: string } | null | u
 }
 
 /** Busca todas as vendas em páginas: uma consulta única do Supabase para em 1000 linhas. */
-async function fetchAllSalesRows(client: NonNullable<ReturnType<typeof getSupabaseClient>>) {
+async function fetchAllSalesRows() {
   const rows: RemoteSaleRow[] = [];
   for (let from = 0; ; from += SALES_PAGE) {
-    const { data, error } = await client
+    const { data, error } = await supabase
       .from('sales')
       .select('*')
       .order('created_at', { ascending: false })
@@ -108,9 +108,8 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const loadData = useCallback(async () => {
     // Sem login o banco não devolve nada: espera a pessoa entrar.
     if (!userId) return;
-    const client = getSupabaseClient();
     try {
-      const { data: remoteSales, error: salesError } = await fetchAllSalesRows(client);
+      const { data: remoteSales, error: salesError } = await fetchAllSalesRows();
 
       if (salesError) {
         logSupabaseError('loadData - Consulta tabela sales', salesError);
@@ -133,7 +132,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const pendingSales = LocalSyncEngine.getPendingSales();
         const stillPending: Sale[] = [];
         for (const pendingSale of pendingSales) {
-          const { error: pendingError } = await client.from('sales').insert(buildSalePayload(pendingSale));
+          const { error: pendingError } = await supabase.from('sales').insert(buildSalePayload(pendingSale));
           if (pendingError) {
             // Se o erro for chave primária duplicada (23505), a venda já existe no banco.
             // Não a mantemos na fila para evitar que seja ressuscitada caso seja excluída depois.
@@ -153,7 +152,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // Reconsulta somente quando havia itens pendentes sincronizados com sucesso
         let authoritative = normalized;
         if (pendingSales.length > 0 && stillPending.length < pendingSales.length) {
-          const { data: refreshed } = await fetchAllSalesRows(client);
+          const { data: refreshed } = await fetchAllSalesRows();
           if (refreshed) {
             authoritative = refreshed.map(row => normalizeRemoteSale(row));
           }
@@ -237,14 +236,12 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     sortField?: SalesSortField;
     sortDirection?: 'asc' | 'desc';
   }) => {
-    const client = getSupabaseClient();
-    if (!client) return { data: [], count: 0, error: 'Supabase não configurado.' };
 
     const from = Math.max(0, (page - 1) * pageSize);
     const sortColumn = SALES_SORT_COLUMN[sortField] || 'sale_date';
     const ascending = sortDirection === 'asc';
 
-    let query = applySalesFilters(client.from('sales').select('*', { count: 'exact' }), filters);
+    let query = applySalesFilters(supabase.from('sales').select('*', { count: 'exact' }), filters);
     query = query.order(sortColumn, { ascending, nullsFirst: false });
     if (sortColumn !== 'sale_date') query = query.order('sale_date', { ascending: false });
     query = query.order('id', { ascending: true }).range(from, from + pageSize - 1);
@@ -258,13 +255,11 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const fetchSalesSummary = useCallback(async (filters: SalesQueryFilters) => {
-    const client = getSupabaseClient();
-    if (!client) return { withBolsa: 0, withParcela: 0, incomplete: 0 };
-    const head = () => applySalesFilters(client.from('sales').select('id', { count: 'exact', head: true }), filters);
+    const head = () => applySalesFilters(supabase.from('sales').select('id', { count: 'exact', head: true }), filters);
     const [bolsa, parcela, incomplete] = await Promise.all([
       head().eq('partner_scholarship', true),
       head().eq('light_installment', true),
-      filters.incompleteOnly ? head() : applySalesFilters(client.from('sales').select('id', { count: 'exact', head: true }), { ...filters, incompleteOnly: true }),
+      filters.incompleteOnly ? head() : applySalesFilters(supabase.from('sales').select('id', { count: 'exact', head: true }), { ...filters, incompleteOnly: true }),
     ]);
     return { withBolsa: bolsa.count || 0, withParcela: parcela.count || 0, incomplete: incomplete.count || 0 };
   }, []);
@@ -274,12 +269,10 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     sortField: SalesSortField = 'date',
     sortDirection: 'asc' | 'desc' = 'desc',
   ) => {
-    const client = getSupabaseClient();
-    if (!client) return { data: [], error: 'Supabase não configurado.' };
     const sortColumn = SALES_SORT_COLUMN[sortField] || 'sale_date';
     const rows: RemoteSaleRow[] = [];
     for (let from = 0; ; from += SALES_PAGE) {
-      const { data, error } = await applySalesFilters(client.from('sales').select('*'), filters)
+      const { data, error } = await applySalesFilters(supabase.from('sales').select('*'), filters)
         .order(sortColumn, { ascending: sortDirection === 'asc', nullsFirst: false })
         .order('id', { ascending: true })
         .range(from, from + SALES_PAGE - 1);
@@ -340,7 +333,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     // 2. Recupera os dados exatos do consultor selecionado no campo de responsável na lista de perfis/equipe
-    const selectedProfile = 
+    const selectedProfile =
       (saleData.seller_id ? profiles.find(p => p.id === saleData.seller_id) : undefined) ||
       (saleData.seller_name ? profiles.find(p => p.name.toLowerCase() === saleData.seller_name!.toLowerCase()) : undefined) ||
       (saleData.collaborator_name ? profiles.find(p => p.name.toLowerCase() === saleData.collaborator_name!.toLowerCase()) : undefined);
@@ -355,20 +348,20 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // 3. Garante que as três propriedades recebam estritamente os dados do consultor selecionado
     // (e nunca de quem está logado, a menos que ele selecione a si mesmo)
-    const selectedSellerName = 
+    const selectedSellerName =
       selectedProfile?.name ||
-      saleData.seller_name || 
-      saleData.collaborator_name || 
+      saleData.seller_name ||
+      saleData.collaborator_name ||
       (isSelfSelected ? currentUser.name : 'Consultor');
 
-    const selectedSellerId = 
-      selectedProfile?.id || 
-      saleData.seller_id || 
+    const selectedSellerId =
+      selectedProfile?.id ||
+      saleData.seller_id ||
       (isSelfSelected ? currentUser.id : `seller-${selectedSellerName.toLowerCase().replace(/\s+/g, '-')}`);
 
-    const selectedSellerEmail = 
-      selectedProfile?.email || 
-      saleData.seller_email || 
+    const selectedSellerEmail =
+      selectedProfile?.email ||
+      saleData.seller_email ||
       (isSelfSelected ? currentUser.email : '');
 
     const resolvedFdi = saleData.fdi || saleData.custom_data?.fdi || saleData.custom_data?.fdi_channel || 'Simplificada';
@@ -378,7 +371,6 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const newSale: Sale = {
       id: newSaleId,
       campaign_id: '',
-      campaign_name: '',
       seller_id: selectedSellerId,
       collaborator_id: selectedSellerId,
       seller_name: selectedSellerName,
@@ -408,7 +400,6 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       created_at: new Date().toISOString(),
     };
 
-    const client = getSupabaseClient();
     let supabaseErrorDetails: string | undefined;
     /** true quando a venda ficou na fila offline (sem resposta do servidor). */
     let queuedOffline = false;
@@ -418,42 +409,37 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSales(prev => [newSale, ...prev]);
     };
 
-    if (client) {
-      try {
-        // Formato único de gravação. Se o banco não tiver alguma coluna, a venda NÃO é
-        // gravada pela metade: o erro aparece para o admin rodar o SQL de atualização.
-        const payload = buildSalePayload(newSale);
-        const { error: insertErr } = await client.from('sales').insert(payload).select('id');
-        const inserted = !insertErr;
-        const lastError = insertErr;
-        if (insertErr) logSupabaseError('addSale', insertErr, payload);
+    try {
+      // Formato único de gravação. Se o banco não tiver alguma coluna, a venda NÃO é
+      // gravada pela metade: o erro aparece para o admin rodar o SQL de atualização.
+      const payload = buildSalePayload(newSale);
+      const { error: insertErr } = await supabase.from('sales').insert(payload).select('id');
+      const inserted = !insertErr;
+      const lastError = insertErr;
+      if (insertErr) logSupabaseError('addSale', insertErr, payload);
 
-        if (inserted) {
-          LocalSyncEngine.clearPendingSale(newSale.id);
-          setSales(prev => [newSale, ...prev.filter(s => s.id !== newSale.id)]);
-        } else if (isUniqueViolation(lastError)) {
-          const existing = opportunity ? await findSaleByOpportunity(opportunity) : null;
-          return {
-            success: false,
-            duplicate: existing || undefined,
-            error: `A oportunidade ${opportunity} já foi registrada${existing ? ` (${describeSale(existing)})` : ''}.`,
-          };
-        } else if (isNetworkError(lastError)) {
-          supabaseErrorDetails = lastError?.message;
-          queuedOffline = true;
-          keepLocally();
-        } else {
-          // Erro definitivo do servidor (permissão, validação, coluna faltando): NÃO guarda a venda
-          // localmente, para o consultor corrigir e tentar de novo sem criar uma cópia escondida na fila.
-          return { success: false, error: `A venda não foi registrada: ${describeSaveError(lastError)}` };
-        }
-      } catch (err) {
-        console.error('💥 [Supabase Sales] Exceção inesperada no insert:', err);
-        supabaseErrorDetails = errorText(err, 'Erro de conexão com Supabase');
+      if (inserted) {
+        LocalSyncEngine.clearPendingSale(newSale.id);
+        setSales(prev => [newSale, ...prev.filter(s => s.id !== newSale.id)]);
+      } else if (isUniqueViolation(lastError)) {
+        const existing = opportunity ? await findSaleByOpportunity(opportunity) : null;
+        return {
+          success: false,
+          duplicate: existing || undefined,
+          error: `A oportunidade ${opportunity} já foi registrada${existing ? ` (${describeSale(existing)})` : ''}.`,
+        };
+      } else if (isNetworkError(lastError)) {
+        supabaseErrorDetails = lastError?.message;
         queuedOffline = true;
         keepLocally();
+      } else {
+        // Erro definitivo do servidor (permissão, validação, coluna faltando): NÃO guarda a venda
+        // localmente, para o consultor corrigir e tentar de novo sem criar uma cópia escondida na fila.
+        return { success: false, error: `A venda não foi registrada: ${describeSaveError(lastError)}` };
       }
-    } else {
+    } catch (err) {
+      console.error('💥 [Supabase Sales] Exceção inesperada no insert:', err);
+      supabaseErrorDetails = errorText(err, 'Erro de conexão com Supabase');
       queuedOffline = true;
       keepLocally();
     }
@@ -470,14 +456,13 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   async function findSaleByOpportunity(opportunity: string, excludeId?: string): Promise<Sale | null> {
-    const client = getSupabaseClient();
     const key = normalizeOpportunity(opportunity);
-    if (!client || !key) return null;
+    if (!key) return null;
     const variants = Array.from(new Set([key, opportunity.trim()].filter(Boolean)));
     try {
       const [byColumn, byJson] = await Promise.all([
-        client.from('sales').select('*').in('opportunity', variants).limit(5),
-        client.from('sales').select('*').in('custom_data->>opportunity_number', variants).limit(5),
+        supabase.from('sales').select('*').in('opportunity', variants).limit(5),
+        supabase.from('sales').select('*').in('custom_data->>opportunity_number', variants).limit(5),
       ]);
       const rows = [...(byColumn.data || []), ...(byJson.data || [])];
       const match = rows.find(r => String(r.id) !== excludeId);
@@ -575,18 +560,13 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     }
 
-    const client = getSupabaseClient();
-    if (!client) {
-      return { success: false, error: 'Supabase não está configurado.' };
-    }
-
     if (!updatedItem) {
       return { success: false, error: 'Venda não encontrada para atualização.' };
     }
 
     try {
       const payload = buildSalePayload(updatedItem);
-      let updateQuery = client.from('sales').update(payload).eq('id', saleId);
+      let updateQuery = supabase.from('sales').update(payload).eq('id', saleId);
       if (currentUser?.role !== 'admin') {
         updateQuery = updateQuery.eq('seller_id', currentUser!.id);
       }
@@ -610,17 +590,12 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Delete Sale (Admin ou Autor)
   const deleteSale = async (saleId: string) => {
-    const client = getSupabaseClient();
-    if (!client) {
-      return { success: false, error: 'Supabase não está configurado.' };
-    }
-
     try {
       // 1. Tira da fila offline (se a venda ainda não tinha subido, ela some aqui).
       LocalSyncEngine.clearPendingSale(saleId);
 
       // 2. Executa a exclusão no Supabase com .select('id') para inspecionar os registros afetados
-      const { data: deletedRows, error: delErr } = await client
+      const { data: deletedRows, error: delErr } = await supabase
         .from('sales')
         .delete()
         .eq('id', saleId)
@@ -634,7 +609,7 @@ export const SalesProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 3. Validação de segurança RLS: PostgREST retorna status 200/204 sem erro quando RLS bloqueia o delete
       if (!deletedRows || deletedRows.length === 0) {
         // Verifica se a venda ainda existe no banco
-        const { data: existingRow, error: checkErr } = await client
+        const { data: existingRow, error: checkErr } = await supabase
           .from('sales')
           .select('id, seller_id, custom_data')
           .eq('id', saleId)

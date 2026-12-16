@@ -33,7 +33,7 @@ export default function ConsultantGoalsTable({ st }: { st: GoalManagementState }
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               placeholder="Buscar consultor"
-              className="pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl w-52 bg-slate-50 focus:bg-white transition-colors" name="src_components_admin_goalmanagementpage_tsx_input_7"
+              className="pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl w-52 bg-slate-50 focus:bg-white transition-colors"
             />
           </div>
         </div>
@@ -93,7 +93,7 @@ export default function ConsultantGoalsTable({ st }: { st: GoalManagementState }
                       onChange={e =>
                         updateConsultantGoal(consultant.id, 'target_bu_presencial', e.target.value)
                       }
-                      className="w-16 text-center px-2 py-1.5 border border-blue-200 bg-blue-50/30 rounded-lg text-sm font-bold text-blue-900 focus:bg-white focus:ring-1 focus:ring-blue-500" name="src_components_admin_goalmanagementpage_tsx_input_8"
+                      className="w-16 text-center px-2 py-1.5 border border-blue-200 bg-blue-50/30 rounded-lg text-sm font-bold text-blue-900 focus:bg-white focus:ring-1 focus:ring-blue-500"
                     />
                     <div className="text-[10px] text-gray-400 mt-0.5">{weights[consultant.id]?.bu_presencial ?? 0}%</div>
                   </td>
@@ -106,7 +106,7 @@ export default function ConsultantGoalsTable({ st }: { st: GoalManagementState }
                       onChange={e =>
                         updateConsultantGoal(consultant.id, 'target_bu_digital', e.target.value)
                       }
-                      className="w-16 text-center px-2 py-1.5 border border-emerald-200 bg-emerald-50/30 rounded-lg text-sm font-bold text-emerald-900 focus:bg-white focus:ring-1 focus:ring-emerald-500" name="src_components_admin_goalmanagementpage_tsx_input_9"
+                      className="w-16 text-center px-2 py-1.5 border border-emerald-200 bg-emerald-50/30 rounded-lg text-sm font-bold text-emerald-900 focus:bg-white focus:ring-1 focus:ring-emerald-500"
                     />
                     <div className="text-[10px] text-gray-400 mt-0.5">{weights[consultant.id]?.bu_digital ?? 0}%</div>
                   </td>
@@ -119,7 +119,7 @@ export default function ConsultantGoalsTable({ st }: { st: GoalManagementState }
                       onChange={e =>
                         updateConsultantGoal(consultant.id, 'target_pos', e.target.value)
                       }
-                      className="w-16 text-center px-2 py-1.5 border border-purple-200 bg-purple-50/30 rounded-lg text-sm font-bold text-purple-900 focus:bg-white focus:ring-1 focus:ring-purple-500" name="src_components_admin_goalmanagementpage_tsx_input_10"
+                      className="w-16 text-center px-2 py-1.5 border border-purple-200 bg-purple-50/30 rounded-lg text-sm font-bold text-purple-900 focus:bg-white focus:ring-1 focus:ring-purple-500"
                     />
                     <div className="text-[10px] text-gray-400 mt-0.5">{weights[consultant.id]?.pos ?? 0}%</div>
                   </td>
@@ -132,7 +132,7 @@ export default function ConsultantGoalsTable({ st }: { st: GoalManagementState }
                       onChange={e =>
                         updateConsultantGoal(consultant.id, 'target_tecnico', e.target.value)
                       }
-                      className="w-16 text-center px-2 py-1.5 border border-amber-200 bg-amber-50/30 rounded-lg text-sm font-bold text-amber-900 focus:bg-white focus:ring-1 focus:ring-amber-500" name="src_components_admin_goalmanagementpage_tsx_input_11"
+                      className="w-16 text-center px-2 py-1.5 border border-amber-200 bg-amber-50/30 rounded-lg text-sm font-bold text-amber-900 focus:bg-white focus:ring-1 focus:ring-amber-500"
                     />
                     <div className="text-[10px] text-gray-400 mt-0.5">{weights[consultant.id]?.tecnico ?? 0}%</div>
                   </td>

@@ -430,7 +430,7 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
                   onChange={e => setNewPeriodInput(e.target.value)}
                   placeholder="2027.2"
                   className="w-16 px-2 py-1 text-xs border border-blue-400 rounded-lg bg-white"
-                  autoFocus name="src_components_admin_goalimportpage_tsx_input_1"
+                  autoFocus
                 />
                 <button
                   type="submit"
@@ -476,7 +476,6 @@ export const GoalImportPage: React.FC<GoalImportPageProps> = ({ onBackToPlanner 
             e.currentTarget.value = '';
             startReview(files);
           }}
-          name="src_components_admin_goalimportpage_tsx_bulk"
         />
         {loadingGroup === 'bulk' ? (
           <Loader2 className="w-6 h-6 mx-auto text-blue-600 animate-spin" />

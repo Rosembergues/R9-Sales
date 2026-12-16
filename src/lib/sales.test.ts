@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { findMissingSaleFields, normalizeModalityName, shiftsFor, fdiOptionsFor } from './saleOptions';
 import { findDuplicateByOpportunity, normalizeOpportunity, parseSaleDate, validateSaleDate } from './saleValidation';
 import { applySalesFilters, localDayStartIso } from './salesQuery';
-import { normalizeRemoteSale } from './salesMapper';
+import { buildSalePayload, normalizeRemoteSale } from './salesMapper';
+import { saleGoalGroup } from './saleCycle';
+import { saleMatchesRankingOperation } from '../components/ranking/rankingUtils';
 import { errorText } from './errors';
 import type { Sale } from '../types';
 
@@ -25,6 +27,31 @@ test('venda antiga sem modalidade, turno e com FDI "true" aparece incompleta', (
 test('a planilha não inventa modalidade/turno, só marca o que falta', () => {
   const sale = normalizeRemoteSale({ id: 's1', opportunity: '1', client_name: 'Caio', seller_id: 'u1', product: 'Graduação', fdi: 'ENEM', sale_date: '2026-11-11' });
   assert.deepEqual(sale.missing_fields, ['modality', 'shift']);
+});
+
+test('venda sem modalidade/turno não vira Presencial/Noite (nem na leitura, nem ao gravar)', () => {
+  const sale = normalizeRemoteSale({ id: 's2', opportunity: '2', client_name: 'Duda', seller_id: 'u1', product: 'Graduação', fdi: 'ENEM', sale_date: '2026-11-11' });
+  assert.equal(sale.custom_data?.modality, '');
+  assert.equal(sale.custom_data?.shift, '');
+  assert.equal(sale.custom_data?.business_unit, undefined);
+  const payload = buildSalePayload(sale);
+  assert.equal(payload.modality, null);
+  assert.equal(payload.turn, null);
+  assert.equal(saleGoalGroup('Graduação', ''), null);
+  assert.equal(saleGoalGroup('Graduação', 'Presencial'), 'graduacao_presencial');
+});
+
+test('ranking: Graduação sem modalidade conta na Graduação Total, mas em nenhuma BU', () => {
+  const incompleta = normalizeRemoteSale({ id: 's3', opportunity: '3', client_name: 'Edu', seller_id: 'u1', product: 'Graduação', fdi: 'ENEM', sale_date: '2026-11-11' });
+  assert.equal(saleMatchesRankingOperation(incompleta, 'graduacao_total'), true);
+  assert.equal(saleMatchesRankingOperation(incompleta, 'todos_produtos'), true);
+  assert.equal(saleMatchesRankingOperation(incompleta, 'bu_presencial'), false);
+  assert.equal(saleMatchesRankingOperation(incompleta, 'bu_digital'), false);
+  const presencial = normalizeRemoteSale({ id: 's4', opportunity: '4', client_name: 'Fê', seller_id: 'u1', product: 'Graduação', modality: 'Presencial', turn: 'Noite', fdi: 'ENEM', sale_date: '2026-11-11' });
+  assert.equal(saleMatchesRankingOperation(presencial, 'bu_presencial'), true);
+  const ead = normalizeRemoteSale({ id: 's5', opportunity: '5', client_name: 'Gil', seller_id: 'u1', product: 'Graduação', modality: 'EAD', turn: 'Virtual', fdi: 'ENEM', sale_date: '2026-11-11' });
+  assert.equal(saleMatchesRankingOperation(ead, 'bu_digital'), true);
+  assert.equal(saleMatchesRankingOperation(ead, 'bu_presencial'), false);
 });
 
 test('opções do formulário dependem do produto e da modalidade', () => {

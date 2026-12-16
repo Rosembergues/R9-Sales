@@ -1,8 +1,8 @@
 import { findMissingSaleFields } from './saleOptions';
-import { 
-  Sale, 
-  RemoteSaleRow, 
-  ProductChannelFDI, 
+import {
+  Sale,
+  RemoteSaleRow,
+  ProductChannelFDI,
   SaleCustomData,
   MainProductType,
   ModalityType,
@@ -248,52 +248,45 @@ export function normalizeRemoteSale(row: RemoteSaleRow): Sale {
   if (!row) throw new Error('Objeto vazio recebido do Supabase');
 
   const custom: SaleCustomData = row.custom_data && typeof row.custom_data === 'object' ? row.custom_data : {};
-  
-  const candidate = 
-    row.candidate_name || 
-    row.client_name || 
-    custom.candidate_name || 
+
+  const candidate =
+    row.candidate_name ||
+    row.client_name ||
+    custom.candidate_name ||
     'Aluno / Candidato';
 
-  const collaborator = 
-    row.collaborator_name || 
-    row.seller_name || 
-    custom.collaborator_name || 
+  const collaborator =
+    row.collaborator_name ||
+    row.seller_name ||
+    custom.collaborator_name ||
     custom.seller_name ||
-    row.user_name ||
-    row.created_by_name ||
     'Consultor R9';
 
-  const opportunity = 
-    row.opportunity || 
-    (typeof row.opportunity_number === 'string' ? row.opportunity_number : undefined) || 
-    custom.opportunity_number || 
-    (row.id ? String(row.id).replace('sale-', 'OP-') : 'OP-000');
+  // Sem oportunidade fica vazio ("Falta preencher"); o banco recusa venda nova sem ela.
+  const opportunity = row.opportunity || custom.opportunity_number || '';
 
-  const product = 
-    row.product || 
-    row.product_name || 
-    custom.main_product || 
+  const product =
+    row.product ||
+    row.product_name ||
+    custom.main_product ||
     'Graduação';
 
-  const turn = 
-    row.turn || 
-    (typeof row.shift === 'string' ? row.shift : undefined) || 
-    custom.shift || 
-    'Noite';
+  // Sem valor fica vazio (a planilha mostra "Falta preencher"). Antes virava "Noite"/"Presencial"
+  // e a venda incompleta contava na BU Presencial do Ranking e das metas.
+  const turn =
+    row.turn ||
+    custom.shift ||
+    '';
 
-  const modality = 
-    row.modality || 
-    custom.modality || 
-    'Presencial';
+  const modality =
+    row.modality ||
+    custom.modality ||
+    '';
 
   // Identificação precisa do canal textual para FDI (sem forçar 'Vestibular')
   const detectedFdiChannel = getSaleFdiDisplay({
     custom_data: custom,
     fdi: row.fdi,
-    fdi_channel: row.fdi_channel || custom.fdi_channel,
-    channel: row.channel || custom.channel,
-    canal: row.canal || custom.canal,
     product: product
   });
 
@@ -306,8 +299,8 @@ export function normalizeRemoteSale(row: RemoteSaleRow): Sale {
     : Boolean(custom.has_bolsa_convenio);
 
   const rawDate = custom.sale_date || row.sale_date || row.created_at;
-  const dateBr = typeof rawDate === 'string' && rawDate.includes('/') 
-    ? rawDate 
+  const dateBr = typeof rawDate === 'string' && rawDate.includes('/')
+    ? rawDate
     : formatIsoToBr(rawDate);
 
   const resolvedSellerId = row.seller_id || row.collaborator_id || custom.seller_id || custom.collaborator_id || '';
@@ -316,7 +309,6 @@ export function normalizeRemoteSale(row: RemoteSaleRow): Sale {
   return {
     id: String(row.id),
     campaign_id: row.campaign_id || '',
-    campaign_name: (typeof row.campaign_name === 'string' ? row.campaign_name : undefined) || 'Captação 2026',
     seller_id: resolvedSellerId,
     collaborator_id: resolvedCollaboratorId,
     seller_name: collaborator,
@@ -344,9 +336,10 @@ export function normalizeRemoteSale(row: RemoteSaleRow): Sale {
       fdi_channel: detectedFdiChannel as ProductChannelFDI,
       parcela_leve: custom.parcela_leve || (lightInstallmentBool ? '3 parcelas' : 'Sem parcelas'),
       has_bolsa_convenio: partnerScholarshipBool,
-      empresa_convenio: (typeof row.empresa_convenio === 'string' ? row.empresa_convenio : undefined) || custom.empresa_convenio || '',
+      empresa_convenio: custom.empresa_convenio || '',
       // Sempre recalculada: vendas antigas gravaram "BU Presencial" para Pós e Técnico.
-      business_unit: getSaleBusinessUnit(product, modality)
+      // Sem modalidade a BU da Graduação é desconhecida: entra na Graduação Total, não numa BU.
+      business_unit: modality ? getSaleBusinessUnit(product, modality) : undefined
     }
   };
 }
@@ -378,8 +371,10 @@ export function buildSalePayload(sale: Sale): Record<string, unknown> {
     opportunity: custom.opportunity_number || null,
     product,
     product_name: product,
-    turn: custom.shift || 'Noite',
-    modality: custom.modality || 'Presencial',
+    // Nunca inventar turno/modalidade: venda nova incompleta é recusada pelo banco
+    // (supabase/vendas-completas.sql) e a antiga continua marcada como incompleta.
+    turn: custom.shift || null,
+    modality: custom.modality || null,
     fdi: channelVal, // TEXT com o nome do canal ('Simplificada', 'Vestibular', ...)
     light_installment: Boolean(custom.parcela_leve && custom.parcela_leve !== 'Sem parcelas'),
     partner_scholarship: Boolean(custom.has_bolsa_convenio),
@@ -404,7 +399,7 @@ export function buildSalePayload(sale: Sale): Record<string, unknown> {
  * Exibe logs de erro com formatação rica no console para diagnóstico imediato
  */
 export function logSupabaseError(
-  context: string, 
+  context: string,
   error: { message?: string; details?: string; hint?: string; code?: string } | null,
   payloadSent?: unknown
 ) {

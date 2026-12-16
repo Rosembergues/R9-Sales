@@ -1,6 +1,6 @@
 import { cellDate } from './cells';
 import { stripAccents } from './text';
-import { BUS_GRADUACAO, buDoGrupo, descricaoBu } from './businessUnits';
+import { BUS_GRADUACAO, buDoGrupo, descricaoBu, grupoDaModalidade } from './businessUnits';
 
 type GoalTeachingModel =
   | 'graduacao_presencial'
@@ -289,15 +289,6 @@ const detectCampus = (text: string): string | null => {
   return line.replace(/^.*?NOM_CAMPUS\w*\s*(?:é|e|=)\s*/i, '').trim() || null;
 };
 
-const GRAD_MODALITY: Record<string, GoalImportGroup> = {
-  presencial: 'graduacao_presencial',
-  semipresencial: 'graduacao_semipresencial',
-  'ao vivo': 'graduacao_aovivo',
-  ead: 'graduacao_ead',
-  flex: 'graduacao_dlex',
-  dlex: 'graduacao_dlex',
-};
-
 const POS_MODALITY: Record<string, GoalImportGroup> = {
   presencial: 'pos_presencial',
   'ao vivo': 'pos_aovivo',
@@ -318,7 +309,7 @@ const detectGroupFromFilters = (text: string): { group: GoalImportGroup | null; 
   const grad = t.match(/\(\d+\)\s*(presencial|digital)\s*\(bu\)\s*\+\s*([a-z ]+?)\s*\(modalidade\)/);
   if (grad) {
     const bu = grad[1];
-    const group = GRAD_MODALITY[grad[2].trim()] ?? null;
+    const group = grupoDaModalidade(grad[2]) as GoalImportGroup | null;
     if (!group) return { group: null, warnings: [`Modalidade de graduação desconhecida: "${grad[2]}".`] };
     const expectedBu = getModelMetadata(group).buKey === 'bu_digital' ? 'digital' : 'presencial';
     if (expectedBu !== bu) {

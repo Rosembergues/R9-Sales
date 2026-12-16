@@ -7,6 +7,9 @@ export default function PeriodControls({ st }: { st: GoalManagementState }) {
   const {
     configType, setConfigType, selectedMonth, setSelectedMonth, selectedYear, setSelectedYear, teamConfig, setTeamConfig,
   } = st;
+  // Ano anterior, o atual e os dois próximos (e o escolhido, se estiver fora): nada fixo no código.
+  const thisYear = new Date().getFullYear();
+  const yearOptions = [...new Set([thisYear - 1, thisYear, thisYear + 1, thisYear + 2, selectedYear])].sort((a, b) => a - b);
 
   return (
     <>
@@ -40,7 +43,7 @@ export default function PeriodControls({ st }: { st: GoalManagementState }) {
           <select
             value={selectedMonth}
             onChange={e => setSelectedMonth(Number(e.target.value))}
-            className="px-3 py-2 border border-gray-200 rounded-xl text-xs bg-white font-medium" name="src_components_admin_goalmanagementpage_tsx_select_1"
+            className="px-3 py-2 border border-gray-200 rounded-xl text-xs bg-white font-medium"
           >
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i + 1} value={i + 1}>
@@ -53,9 +56,9 @@ export default function PeriodControls({ st }: { st: GoalManagementState }) {
           <select
             value={selectedYear}
             onChange={e => setSelectedYear(Number(e.target.value))}
-            className="px-3 py-2 border border-gray-200 rounded-xl text-xs bg-white font-medium" name="src_components_admin_goalmanagementpage_tsx_select_2"
+            className="px-3 py-2 border border-gray-200 rounded-xl text-xs bg-white font-medium"
           >
-            {[2026, 2027, 2028].map(year => (
+            {yearOptions.map(year => (
               <option key={year} value={year}>
                 {year}
               </option>
@@ -75,14 +78,14 @@ export default function PeriodControls({ st }: { st: GoalManagementState }) {
                 type="date"
                 value={teamConfig.weekStart}
                 onChange={e => setTeamConfig(v => ({ ...v, weekStart: e.target.value }))}
-                className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs" name="src_components_admin_goalmanagementpage_tsx_input_4"
+                className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs"
               />
               <span className="text-gray-400">até</span>
               <input
                 type="date"
                 value={teamConfig.weekEnd}
                 onChange={e => setTeamConfig(v => ({ ...v, weekEnd: e.target.value }))}
-                className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs" name="src_components_admin_goalmanagementpage_tsx_input_5"
+                className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs"
               />
             </div>
           </div>
@@ -95,7 +98,7 @@ export default function PeriodControls({ st }: { st: GoalManagementState }) {
               value={teamConfig.weeklyTarget || ''}
               onChange={e => setTeamConfig(v => ({ ...v, weeklyTarget: toInt(e.target.value) }))}
               className="w-20 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs font-black text-blue-700 text-center"
-              placeholder="0" name="src_components_admin_goalmanagementpage_tsx_input_6"
+              placeholder="0"
             />
             <span className="text-xs text-gray-400">matrículas</span>
           </div>

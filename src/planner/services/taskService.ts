@@ -121,7 +121,7 @@ export function mapDbRowToTask(row: TaskDbRow): Task {
   let customFields: CustomFormField[] = [];
   let customFieldValues: CustomFieldValue[] = [];
 
-  const rawCustom = row.campos_customizados ?? row.custom_fields;
+  const rawCustom = row.campos_customizados;
   // Formato atual: objeto { fields, values, ... }. Registros muito antigos guardavam só a lista de campos.
   const customObj: TaskCustomJson | null =
     rawCustom && typeof rawCustom === 'object' && !Array.isArray(rawCustom) ? rawCustom : null;
@@ -130,45 +130,25 @@ export function mapDbRowToTask(row: TaskDbRow): Task {
   } else if (customObj) {
     if (Array.isArray(customObj.fields)) {
       customFields = customObj.fields as CustomFormField[];
-    } else if (Array.isArray(customObj.customFields)) {
-      customFields = customObj.customFields as CustomFormField[];
     }
     if (Array.isArray(customObj.values)) {
       customFieldValues = customObj.values as CustomFieldValue[];
-    } else if (Array.isArray(customObj.customFieldValues)) {
-      customFieldValues = customObj.customFieldValues as CustomFieldValue[];
     }
-  }
-
-  // Fallback caso valores_customizados esteja em coluna separada
-  if (row.valores_customizados && Array.isArray(row.valores_customizados)) {
-    customFieldValues = row.valores_customizados;
   }
 
   // Comentários da ação
   let comments: TaskComment[] = [];
-  const rawComments = row.comentarios ?? row.comments;
+  const rawComments = row.comentarios;
   if (Array.isArray(rawComments)) {
     comments = rawComments;
   }
 
   // Tags da ação
-  let tags: string[] = [];
-  if (Array.isArray(row.tags)) {
-    tags = row.tags;
-  } else if (typeof row.tags === 'string') {
-    tags = row.tags
-      ? row.tags.split(',').map((t: string) => t.trim()).filter(Boolean)
-      : [];
-  }
+  const tags: string[] = Array.isArray(row.tags) ? row.tags : [];
 
-  // Responsáveis da ação (suporte robusto a múltiplos responsáveis com fallback retrocompatível)
+  // Responsáveis da ação: o principal em responsavel_id e todos em campos_customizados.assigneeIds
   let assignedToIds: string[] = [];
-  const rawAssignees =
-    row.responsaveis_ids ??
-    row.assigned_to_ids ??
-    row.assignees ??
-    customObj?.assigneeIds;
+  const rawAssignees = customObj?.assigneeIds;
 
   if (Array.isArray(rawAssignees)) {
     assignedToIds = rawAssignees.map(String).filter(Boolean);
@@ -185,7 +165,7 @@ export function mapDbRowToTask(row: TaskDbRow): Task {
     }
   }
 
-  const assignedToId = row.responsavel_id ?? row.assigned_to ?? row.assignedTo ?? null;
+  const assignedToId = row.responsavel_id ?? null;
   if (assignedToId && !assignedToIds.includes(String(assignedToId))) {
     assignedToIds.unshift(String(assignedToId));
   }
@@ -194,11 +174,7 @@ export function mapDbRowToTask(row: TaskDbRow): Task {
 
   // Dias da semana da recorrência personalizada
   let recurrenceDays: string[] = [];
-  const rawRecurrenceDays =
-    row.dias_recorrencia ??
-    row.recurrence_days ??
-    row.recurrenceDays ??
-    customObj?.recurrenceDays;
+  const rawRecurrenceDays = customObj?.recurrenceDays;
 
   if (Array.isArray(rawRecurrenceDays)) {
     recurrenceDays = rawRecurrenceDays.map(String).filter(Boolean);
@@ -217,11 +193,7 @@ export function mapDbRowToTask(row: TaskDbRow): Task {
 
   // Submissões individuais por usuário (para tarefas compartilhadas com formulários)
   let userSubmissions: Record<string, UserTaskSubmission> = {};
-  const rawSubmissions =
-    row.submissoes_usuarios ??
-    row.user_submissions ??
-    row.userSubmissions ??
-    (customObj?.userSubmissions || customObj?.user_submissions);
+  const rawSubmissions = customObj?.userSubmissions;
 
   if (rawSubmissions && typeof rawSubmissions === 'object' && !Array.isArray(rawSubmissions)) {
     userSubmissions = rawSubmissions as Record<string, UserTaskSubmission>;
@@ -262,9 +234,6 @@ export function mapDbRowToTask(row: TaskDbRow): Task {
     );
 
   const isTaskFinishedByAdmin = Boolean(
-    row.completed_by_admin === true ||
-    row.finalizada_por_admin === true ||
-    row.completedByAdmin === true ||
     customObj?.completed_by_admin === true ||
     customObj?.completedByAdmin === true ||
     customObj?.finalizada_por_admin === true ||
@@ -273,25 +242,19 @@ export function mapDbRowToTask(row: TaskDbRow): Task {
 
   return {
     id: String(row.id),
-    title: row.titulo ?? row.title ?? 'Sem título',
-    description: row.descricao ?? row.description ?? '',
-    priority: (row.prioridade ?? row.priority ?? 'Alta') as Priority,
-    recurrence: (row.recorrencia ?? row.recurrence ?? 'Nenhuma') as Recurrence,
+    title: row.titulo ?? 'Sem título',
+    description: row.descricao ?? '',
+    priority: (row.prioridade ?? 'Alta') as Priority,
+    recurrence: (row.recorrencia ?? 'Nenhuma') as Recurrence,
     recurrenceDays,
     tags,
     assignedTo: primaryAssignedTo,
     assignedToIds,
-    bucket: row.bucket ?? row.categoria ?? 'Operacional',
-    startDate: row.data_inicio ?? row.start_date ?? row.startDate ?? undefined,
-    endDate: row.data_fim ?? row.end_date ?? row.endDate ?? undefined,
+    bucket: row.bucket ?? 'Operacional',
+    startDate: row.data_inicio ?? undefined,
+    endDate: row.data_fim ?? undefined,
     recurrenceSeriesId: customObj?.recurrenceSeriesId ? String(customObj.recurrenceSeriesId) : undefined,
-    scheduledDate: normalizeDateOnly(
-      row.data_agendada !== undefined
-        ? row.data_agendada
-        : row.scheduled_date !== undefined
-        ? row.scheduled_date
-        : row.scheduledDate ?? null
-    ),
+    scheduledDate: normalizeDateOnly(row.data_agendada ?? null),
     status: (row.status ?? 'pendente') as TaskStatus,
     comments,
     customFields,

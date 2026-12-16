@@ -11,10 +11,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSales } from '../../context/SalesContext';
-import { Sale, Goal } from '../../types';
+import { Sale } from '../../types';
 import { getSaleDateBr, getTodayBrDate, getRealSaleDate } from '../../lib/salesMapper';
 import { supabase } from '../../lib/supabase';
-import { LocalSyncEngine } from '../../lib/localCache';
 import { useExcelGoals } from '../../hooks/useExcelGoals';
 import { usePdfGoals } from '../../hooks/usePdfGoals';
 import { useUnitRanking } from '../../hooks/useUnitRanking';
@@ -99,7 +98,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           supabase
             .from('goals')
             .select('target_total')
-            .in('type', ['week', 'semanal'])
+            .eq('type', 'week')
             .lte('reference_start', todayIso)
             .gte('reference_end', todayIso),
         ]);
@@ -107,19 +106,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         let resolvedWeekly = Number(weekPeriod?.target_total) || 0;
         if (!resolvedWeekly && weeklyGoals && weeklyGoals.length > 0) {
           resolvedWeekly = weeklyGoals.reduce((s: number, g: { target_total?: number | null }) => s + (Number(g.target_total) || 0), 0);
-        }
-
-        if (!resolvedWeekly) {
-          const localGoals = LocalSyncEngine.getGoals();
-          const activeLocal = localGoals.filter(
-            (g: Goal) =>
-              (g.type === 'week' || g.type === 'semanal') &&
-              (!g.reference_start || g.reference_start <= todayIso) &&
-              (!g.reference_end || g.reference_end >= todayIso)
-          );
-          if (activeLocal.length > 0) {
-            resolvedWeekly = activeLocal.reduce((s: number, g: Goal) => s + (Number(g.target_total) || 0), 0);
-          }
         }
 
         if (isMounted) {

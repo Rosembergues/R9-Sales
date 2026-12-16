@@ -20,16 +20,16 @@ export const PRESET_TAG_COLORS = [
  * Normaliza uma linha retornada pelo Supabase para o tipo TagBucket
  */
 function mapDbRowToTag(row: TagDbRow): TagBucket {
-  const resolvedColor = row.color ?? row.cor ?? row.tag_color ?? '#004691';
-  const resolvedDesc = row.description ?? row.descricao ?? '';
+  const resolvedColor = row.color ?? row.cor ?? '#004691';
+  const resolvedDesc = row.description ?? '';
   return {
     id: String(row.id),
-    nome: row.nome ?? row.name ?? row.tag ?? row.bucket ?? row.titulo ?? 'Sem categoria',
+    nome: row.nome ?? row.name ?? 'Sem categoria',
     cor: resolvedColor,
     color: resolvedColor,
     descricao: resolvedDesc,
     description: resolvedDesc,
-    created_at: row.created_at ?? row.createdAt,
+    created_at: row.created_at,
   };
 }
 
@@ -88,8 +88,7 @@ export const tagService = {
       const corSelecionada = payload.color || payload.cor || '#004691';
       const descricao = (payload.description || payload.descricao || '').trim();
 
-      // Payload estrito enviado para o Supabase
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from('tags_bucket')
         .insert([
           {
@@ -99,22 +98,6 @@ export const tagService = {
           },
         ])
         .select('*');
-
-      // Se houver incompatibilidade de nome de coluna no banco (ex: coluna em português), faz fallback seguro
-      if (error && (error.code === 'PGRST204' || error.message?.includes('column'))) {
-        const altRes = await supabase
-          .from('tags_bucket')
-          .insert([
-            {
-              nome: nomeTag,
-              cor: corSelecionada,
-              descricao: descricao,
-            },
-          ])
-          .select('*');
-        data = altRes.data;
-        error = altRes.error;
-      }
 
       if (error) {
         console.error('Erro ao inserir na tabela tags_bucket:', error);
@@ -156,26 +139,11 @@ export const tagService = {
       if (updates.cor !== undefined) payload.color = updates.cor;
       if (updates.descricao !== undefined) payload.description = updates.descricao.trim();
 
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from('tags_bucket')
         .update(payload)
         .eq('id', id)
         .select('*');
-
-      if (error && (error.code === 'PGRST204' || error.message?.includes('column'))) {
-        const altPayload: Record<string, string> = {};
-        if (updates.nome !== undefined) altPayload.nome = updates.nome.trim();
-        if (updates.cor !== undefined) altPayload.cor = updates.cor;
-        if (updates.descricao !== undefined) altPayload.descricao = updates.descricao.trim();
-
-        const res = await supabase
-          .from('tags_bucket')
-          .update(altPayload)
-          .eq('id', id)
-          .select('*');
-        data = res.data;
-        error = res.error;
-      }
 
       if (error) {
         return { data: null, error };

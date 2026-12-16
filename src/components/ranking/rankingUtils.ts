@@ -28,7 +28,10 @@ function normalizeRankingText(value: unknown): string {
   return stripAccents(value).trim().toLowerCase();
 }
 
-function getSaleRankingOperation(sale: Sale): Exclude<RankingOperation, 'todos_produtos' | 'graduacao_total'> {
+/** Onde a venda entra no ranking. Graduação sem modalidade (venda incompleta) não tem BU. */
+type SaleRankingOperation = Exclude<RankingOperation, 'todos_produtos' | 'graduacao_total'> | 'graduacao_sem_bu';
+
+function getSaleRankingOperation(sale: Sale): SaleRankingOperation {
   const product = normalizeRankingText(sale.custom_data?.main_product || sale.product_name || '');
   const modality = normalizeRankingText(sale.custom_data?.modality || '');
   const businessUnit = normalizeRankingText(sale.custom_data?.business_unit || '');
@@ -42,7 +45,10 @@ function getSaleRankingOperation(sale: Sale): Exclude<RankingOperation, 'todos_p
   const group = modality ? saleGoalGroup(sale.custom_data?.main_product || sale.product_name, sale.custom_data?.modality) : null;
   const bu = group ? buDoGrupo(group) : null;
   if (bu) return bu;
-  return businessUnit.includes('digital') || modality.includes('digital') ? 'bu_digital' : 'bu_presencial';
+  if (businessUnit.includes('digital') || modality.includes('digital')) return 'bu_digital';
+  if (businessUnit.includes('presencial') || modality) return 'bu_presencial';
+  // Sem modalidade e sem BU: conta na Graduação Total, mas em nenhuma das BUs.
+  return 'graduacao_sem_bu';
 }
 
 export function saleMatchesRankingOperation(sale: Sale, operation: RankingOperation): boolean {
@@ -50,7 +56,7 @@ export function saleMatchesRankingOperation(sale: Sale, operation: RankingOperat
 
   const saleOperation = getSaleRankingOperation(sale);
   if (operation === 'graduacao_total') {
-    return saleOperation === 'bu_presencial' || saleOperation === 'bu_digital';
+    return saleOperation === 'bu_presencial' || saleOperation === 'bu_digital' || saleOperation === 'graduacao_sem_bu';
   }
   return saleOperation === operation;
 }

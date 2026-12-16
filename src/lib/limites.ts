@@ -84,9 +84,6 @@ export function juntarLimites(salvo: unknown): Limites {
 export const faixaDoPercentual = (pct: number, f: FaixaCor): 'verde' | 'amarelo' | 'vermelho' =>
   pct >= f.verde ? 'verde' : pct >= f.amarelo ? 'amarelo' : 'vermelho';
 
-/** Texto curto de uma faixa: "verde a partir de 100%, amarelo a partir de 90%, vermelho abaixo". */
-export const descricaoFaixa = (f: FaixaCor) => `verde a partir de ${f.verde}%, amarelo a partir de ${f.amarelo}%, vermelho abaixo`;
-
 function lerCache(): Limites {
   try {
     if (typeof localStorage === 'undefined') return LIMITES_PADRAO;

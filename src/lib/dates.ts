@@ -23,6 +23,9 @@ export const isoToBr = (iso: string): string => {
 };
 
 /** aaaa-mm-dd → Date ao meio-dia local (meio-dia evita pular de dia com horário de verão). */
+/** "2026-12-10" → "10/12" (dia e mês). */
+export const isoToDayMonth = (iso: string): string => isoToBr(iso).slice(0, 5);
+
 export const parseLocalIso = (iso: string): Date => {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d, 12, 0, 0);

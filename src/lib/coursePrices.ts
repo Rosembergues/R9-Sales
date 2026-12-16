@@ -365,7 +365,6 @@ export const parcelaLeveEntryOr = (value: unknown): number => {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : PARCELA_LEVE_ENTRY;
 };
 export const PARCELA_LEVE_OPTIONS = [1, 2, 3] as const;
-export type ParcelaLeveMonths = 0 | (typeof PARCELA_LEVE_OPTIONS)[number];
 
 export interface ParcelaLeve {
   /** Quantas das primeiras mensalidades saem pelo valor de entrada (1, 2 ou 3). */

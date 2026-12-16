@@ -33,7 +33,7 @@ create table if not exists public.profiles (
   role text not null check (role in ('admin', 'seller')),
   avatar_url text,
   phone text,
-  status text default 'active' check (status in ('active', 'inactive')),
+  status text default 'pending' check (status in ('pending', 'active', 'inactive', 'rejected')),
   target_monthly numeric default 30,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
@@ -103,21 +103,6 @@ create table if not exists public.goal_daily_data (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
--- 4. Tabela de Campanhas e Formulários Dinâmicos (Campaigns)
-create table if not exists public.campaigns (
-  id text primary key default ('camp-' || substr(md5(random()::text), 1, 10)),
-  title text not null,
-  description text,
-  code text unique not null,
-  active boolean default true,
-  start_date date not null,
-  end_date date not null,
-  fields jsonb default '[]'::jsonb,
-  created_by text references public.profiles(id),
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null default timezone('utc'::text, now())
-);
-
 -- 5. Tabela de Vendas e Lançamentos (Sales)
 create table if not exists public.sales (
   id text primary key,
@@ -158,7 +143,6 @@ create table if not exists public.sales (
 alter table public.profiles enable row level security;
 alter table public.goals enable row level security;
 alter table public.sales enable row level security;
-alter table public.campaigns enable row level security;
 alter table public.goal_periods enable row level security;
 alter table public.goal_imports enable row level security;
 alter table public.goal_daily_data enable row level security;
@@ -355,19 +339,6 @@ create policy "Admins ou autor podem excluir vendas"
       where id::text = auth.uid()::text 
         and lower(role) in ('admin', 'administrador')
     )
-  );
-
--- Políticas para Campaigns
-drop policy if exists "Campanhas visíveis por todos os autenticados" on public.campaigns;
-create policy "Campanhas visíveis por todos os autenticados" 
-  on public.campaigns for select 
-  using (auth.role() = 'authenticated');
-
-drop policy if exists "Admins podem criar, editar ou excluir campanhas" on public.campaigns;
-create policy "Admins podem criar, editar ou excluir campanhas" 
-  on public.campaigns for all 
-  using (
-    exists (select 1 from public.profiles where id::text = auth.uid()::text and role = 'admin')
   );
 
 -- Repositório de mensagens (independente das campanhas de vendas)
@@ -620,12 +591,6 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.goals;
-exception when others then null;
-end $$;
-
-do $$
-begin
-  alter publication supabase_realtime add table public.campaigns;
 exception when others then null;
 end $$;
 

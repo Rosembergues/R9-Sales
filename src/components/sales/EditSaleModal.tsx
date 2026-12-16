@@ -394,7 +394,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                 <select
                   value={sellerId}
                   onChange={(e) => setSellerId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors cursor-pointer" name="src_components_sales_editsalemodal_tsx_select_1"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors cursor-pointer"
                 >
                   {availableConsultants.map(p => (
                     <option key={p.id} value={p.id}>
@@ -420,7 +420,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                 value={saleDate}
                 onChange={(e) => setSaleDate(e.target.value)}
                 placeholder="Ex: 01/09/2026"
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors font-mono" name="src_components_sales_editsalemodal_tsx_input_2"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors font-mono"
               />
             </div>
           </div>
@@ -438,7 +438,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                 onChange={(e) => setOpportunityNumber(e.target.value)}
                 placeholder="Ex: 955552929"
                 required
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors font-mono" name="src_components_sales_editsalemodal_tsx_input_3"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors font-mono"
               />
             </div>
 
@@ -453,7 +453,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                 onChange={(e) => setCandidateName(e.target.value)}
                 placeholder="Nome completo do aluno"
                 required
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors font-semibold" name="src_components_sales_editsalemodal_tsx_input_4"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors font-semibold"
               />
             </div>
           </div>
@@ -480,7 +480,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                     setShift('');
                   }
                 }}
-                className={selectClass(triedSave && !mainProduct, 'font-semibold')} name="src_components_sales_editsalemodal_tsx_select_5"
+                className={selectClass(triedSave && !mainProduct, 'font-semibold')}
               >
                 <option value="" disabled>Selecione o produto</option>
                 {MAIN_PRODUCTS.map(p => <option key={p} value={p}>{p}</option>)}
@@ -496,7 +496,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                 value={fdiChannel}
                 disabled={!mainProduct}
                 onChange={(e) => setFdiChannel(e.target.value as ProductChannelFDI)}
-                className={selectClass(triedSave && !fdiChannel)} name="src_components_sales_editsalemodal_tsx_select_6"
+                className={selectClass(triedSave && !fdiChannel)}
               >
                 <option value="" disabled>{mainProduct ? 'Selecione a FDI' : 'Escolha o produto primeiro'}</option>
                 {fdiOptionsFor(mainProduct).map(ch => <option key={ch} value={ch}>{ch}</option>)}
@@ -518,7 +518,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                   if (shifts.length === 1) setShift(shifts[0]);
                   else if (!shifts.includes(shift as ShiftType)) setShift('');
                 }}
-                className={selectClass(triedSave && !modality)} name="src_components_sales_editsalemodal_tsx_select_7"
+                className={selectClass(triedSave && !modality)}
               >
                 <option value="" disabled>{mainProduct ? 'Selecione a modalidade' : 'Escolha o produto primeiro'}</option>
                 {modalitiesFor(mainProduct).map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
@@ -534,7 +534,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                 value={shift}
                 disabled={!modality}
                 onChange={(e) => setShift(e.target.value as ShiftType)}
-                className={selectClass(triedSave && !shift)} name="src_components_sales_editsalemodal_tsx_select_8"
+                className={selectClass(triedSave && !shift)}
               >
                 <option value="" disabled>{modality ? 'Selecione o turno' : 'Escolha a modalidade primeiro'}</option>
                 {shiftsFor(mainProduct, modality).map(sh => <option key={sh} value={sh}>{sh}</option>)}
@@ -552,7 +552,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
               <select
                 value={parcelaLeve}
                 onChange={(e) => setParcelaLeve(e.target.value as ParcelaLeveOption)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors" name="src_components_sales_editsalemodal_tsx_select_9"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors"
               >
                 {PARCELA_OPTIONS.map(opt => (
                   <option key={opt} value={opt}>{opt}</option>
@@ -571,7 +571,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                     type="checkbox"
                     checked={hasBolsaConvenio}
                     onChange={(e) => setHasBolsaConvenio(e.target.checked)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500" name="src_components_sales_editsalemodal_tsx_input_10"
+                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
                   />
                   <span className="text-slate-700 font-medium">Possui Bolsa Convênio Empresa</span>
                 </label>
@@ -582,7 +582,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
                     value={empresaConvenio}
                     onChange={(e) => setEmpresaConvenio(e.target.value)}
                     placeholder="Qual Empresa Parceira?"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors" name="src_components_sales_editsalemodal_tsx_input_11"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors"
                   />
                 )}
               </div>
@@ -601,7 +601,7 @@ export const EditSaleModal: React.FC<EditSaleModalProps> = ({
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
               placeholder="Anotações internas, canal de captação, etc."
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors" name="src_components_sales_editsalemodal_tsx_textarea_12"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-blue-500 transition-colors"
             />
           </div>
 

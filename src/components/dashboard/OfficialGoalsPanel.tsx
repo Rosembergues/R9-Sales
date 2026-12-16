@@ -7,14 +7,14 @@ import {
   emptyTotals,
   pct,
 } from '../../lib/goalProgress';
-import { daysBetween, numbersDate } from '../../lib/dates';
+import { daysBetween, numbersDate, isoToDayMonth } from '../../lib/dates';
 import { faixaDoPercentual, limitesAtuais, type FaixaCor } from '../../lib/limites';
 import { BUS_GRADUACAO, BU_KEYS, descricaoBu, gruposDoFunil, modalidadesDaBu } from '../../lib/businessUnits';
 
 const fmt = (v: number, digits = 0) => v.toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 const fmtSmart = (v: number) => fmt(v, Math.abs(v) < 10 ? 1 : 0);
 const fmtPct = (v: number | null) => (v === null ? '—' : `${fmt(v)}%`);
-const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const fmtDate = isoToDayMonth;
 
 /**
  * Quadros do topo da Home (composição em businessUnits.ts): um por modalidade quando o funil

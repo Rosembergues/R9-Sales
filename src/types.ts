@@ -2,25 +2,25 @@ export type UserRole = 'admin' | 'seller';
 
 export type MainProductType = 'Graduação' | 'Pós Graduação' | 'Curso Técnico';
 
-export type ProductChannelFDI = 
-  | 'Simplificada' 
-  | 'MSV' 
-  | 'Reabertura' 
-  | 'Transferência Externa' 
-  | 'Vestibular' 
-  | 'ENEM' 
-  | 'Técnico' 
+export type ProductChannelFDI =
+  | 'Simplificada'
+  | 'MSV'
+  | 'Reabertura'
+  | 'Transferência Externa'
+  | 'Vestibular'
+  | 'ENEM'
+  | 'Técnico'
   | 'Pós Graduação';
 
-export type ModalityType = 
-  | 'Presencial' 
-  | 'Semipresencial' 
-  | 'Ao Vivo' 
-  | 'EAD' 
-  | 'FLEX' 
-  | 'Técnico' 
+export type ModalityType =
+  | 'Presencial'
+  | 'Semipresencial'
+  | 'Ao Vivo'
+  | 'EAD'
+  | 'FLEX'
+  | 'Técnico'
   | 'Técnico Presencial'
-  | 'Pós Presencial' 
+  | 'Pós Presencial'
   | 'Pós Ao Vivo'
   | 'Pós Digital';
 
@@ -85,7 +85,6 @@ export interface Profile {
 export interface Sale {
   id: string;
   campaign_id: string;
-  campaign_name: string;
   seller_id: string;
   collaborator_id?: string;
   seller_name: string;
@@ -105,7 +104,7 @@ export interface Sale {
   missing_fields?: Array<'opportunity' | 'candidate' | 'date' | 'seller' | 'product' | 'modality' | 'shift' | 'fdi'>;
 }
 
-type GoalType = 'semanal' | 'mensal' | 'week' | 'month';
+type GoalType = 'week' | 'month';
 
 export interface Goal {
   id: string;
@@ -193,10 +192,5 @@ export interface RemoteSaleRow {
   client_email?: string;
   product_name?: string;
   custom_data?: SaleCustomData;
-  user_name?: string;
-  created_by_name?: string;
-  fdi_channel?: string;
-  channel?: string;
-  canal?: string;
   [key: string]: unknown;
 }

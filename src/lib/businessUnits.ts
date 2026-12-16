@@ -1,3 +1,5 @@
+import { stripAccents } from './text';
+
 /**
  * Composição das BUs da Graduação: o ÚNICO lugar que diz qual modalidade é de qual BU.
  *
@@ -58,6 +60,24 @@ export const gruposDoFunil = (bu: BuGraduacao) => {
   const inteiro = BUS_GRADUACAO[bu].funilInteiroEm;
   return inteiro ? [inteiro] : gruposDaBu(bu);
 };
+
+const semAcento = (v: unknown) => stripAccents(v).trim().toLowerCase();
+
+/**
+ * goal_group da modalidade da Graduação pelo nome, como vem na venda ou no relatório do
+ * Power BI ("Semipresencial", "AO VIVO", "Flex"...). Aceita o nome, o nome curto e o final do
+ * group ("dlex", "aovivo"), sem diferenciar acento, maiúscula, espaço ou hífen.
+ * Modalidade desconhecida (ou vazia) → null.
+ */
+export function grupoDaModalidade(nome: unknown): string | null {
+  const t = semAcento(nome);
+  if (!t) return null;
+  const compacto = t.replace(/[\s-]+/g, '');
+  const m = MODALIDADES_GRADUACAO.find(x =>
+    semAcento(x.nome) === t || semAcento(x.curto) === t || x.group === `graduacao_${compacto}` || semAcento(x.nome).replace(/[\s-]+/g, '') === compacto,
+  );
+  return m?.group ?? null;
+}
 
 /** BU de um goal_group da graduação (modalidade ou BU inteira); null fora da graduação. */
 export function buDoGrupo(group: string): BuGraduacao | null {

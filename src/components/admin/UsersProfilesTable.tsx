@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Profile, ProfileStatus, UserRole } from '../../types';
+import { Profile, ProfileStatus, UserRole, hasApprovedAccess } from '../../types';
+import { getInitials } from '../../planner/services/userService';
 import {
   Users,
   Search,
@@ -21,11 +22,6 @@ import {
   X,
 } from 'lucide-react';
 
-interface UsersProfilesTableProps {
-  /** Mantido por compatibilidade com o painel; a tela não tem mais botão de voltar. */
-  onBackToPlanner?: () => void;
-}
-
 type StatusFilter = 'active' | 'inactive' | 'rejected' | 'all';
 
 interface ConfirmState {
@@ -44,11 +40,6 @@ const STATUS_INFO: Record<'active' | 'inactive' | 'rejected', { label: string; c
 
 const AVATAR_COLORS = ['bg-blue-600', 'bg-emerald-600', 'bg-purple-600', 'bg-amber-600', 'bg-sky-600', 'bg-pink-600', 'bg-indigo-600', 'bg-teal-600'];
 
-const getInitials = (name: string) => {
-  const parts = name.trim().split(/[._\s-]+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  return name.slice(0, 2).toUpperCase();
-};
 
 const getAvatarBg = (key: string) => {
   let hash = 0;
@@ -61,9 +52,9 @@ const formatDate = (value?: string | null) =>
     ? new Date(value).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     : '—';
 
-const hasAccess = (p: Profile) => p.status === 'active' || p.status === 'inactive' || !p.status;
+const hasAccess = hasApprovedAccess;
 
-export const UsersProfilesTable: React.FC<UsersProfilesTableProps> = () => {
+export const UsersProfilesTable: React.FC = () => {
   const { allProfiles, pendingProfiles, currentUser, updateUserRole, updateUserStatus, updateUserName, refreshProfiles } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');

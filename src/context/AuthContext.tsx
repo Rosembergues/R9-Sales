@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Profile, UserRole, ProfileStatus, hasApprovedAccess, isAllowedEmailDomain } from '../types';
 import { RESET_PASSWORD_PATH, authRedirectAtStartup, supabase } from '../lib/supabase';
 import { LocalSyncEngine } from '../lib/localCache';
 import { errorText } from '../lib/errors';
+import { isNetworkError } from '../lib/saleValidation';
 
 interface AuthContextType {
   currentUser: Profile | null;
@@ -35,9 +36,6 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const NETWORK_ERROR_MESSAGE = 'Sem conexão com o servidor. Verifique sua internet e tente de novo.';
-
-const isNetworkError = (err: unknown) =>
-  /failed to fetch|networkerror|network request failed|load failed/i.test(errorText(err, ''));
 
 /**
  * Transforma o erro do Supabase no login em um aviso claro para o usuário.
@@ -171,7 +169,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!error && data) {
         setProfiles(data as Profile[]);
-        LocalSyncEngine.saveProfiles((data as Profile[]).filter(hasApprovedAccess));
         return;
       }
 
@@ -474,6 +471,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return { success: false, error: errorText(error, 'Não foi possível salvar a senha. Tente de novo.') };
   };
+
+  // Equipe ao vivo: quem muda nome, função ou acesso aparece em todas as telas sem recarregar
+  // (Gerenciar Equipe, Planejamento, rankings). Mudou o próprio perfil: relê também o usuário logado.
+  const reloadRef = useRef(reloadCurrentUser);
+  reloadRef.current = reloadCurrentUser;
+  const currentUserId = currentUser?.id;
+  useEffect(() => {
+    if (!currentUserId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let proprio = false;
+    const channel = supabase
+      .channel('profiles-hub-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (payload) => {
+        const row = (payload.new && 'id' in payload.new ? payload.new : payload.old) as { id?: string } | null;
+        if (String(row?.id ?? '') === currentUserId) proprio = true;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          const recarregar = proprio ? reloadRef.current() : refreshProfiles();
+          proprio = false;
+          void recarregar;
+        }, 400);
+      })
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [currentUserId, refreshProfiles]);
 
   const endPasswordRecovery = () => {
     setIsPasswordRecovery(false);

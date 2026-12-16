@@ -1,6 +1,7 @@
 import { GoalImportGroup, getModelMetadata } from './goalImport';
 import { GoalDailyPoint } from './goalProgress';
 import { stripAccents } from './text';
+import { grupoDaModalidade } from './businessUnits';
 
 /** Janela de datas de um ciclo para uma modalidade, tirada do arquivo importado. */
 interface CycleWindow {
@@ -31,12 +32,8 @@ export function saleGoalGroup(mainProduct: unknown, modality: unknown): GoalImpo
     return 'pos_presencial';
   }
 
-  if (m === 'semipresencial') return 'graduacao_semipresencial';
-  if (m === 'ao vivo') return 'graduacao_aovivo';
-  if (m === 'ead') return 'graduacao_ead';
-  if (m === 'flex' || m === 'dlex') return 'graduacao_dlex';
-  if (m === 'presencial' || !m) return 'graduacao_presencial';
-  return null;
+  // Modalidades da Graduação: só em businessUnits.ts. Sem modalidade (venda incompleta) → null.
+  return grupoDaModalidade(m) as GoalImportGroup | null;
 }
 
 export function buildCycleWindows(points: GoalDailyPoint[]): CycleWindow[] {

@@ -12,7 +12,8 @@ import {
   ModalityType,
   ShiftType,
   ParcelaLeveOption,
-  Profile
+  Profile,
+  Sale
 } from '../../types';
 import { useExcelGoals } from '../../hooks/useExcelGoals';
 import { buildCycleWindows, getSaleBusinessUnit, saleGoalGroup, suggestSaleCycle } from '../../lib/saleCycle';
@@ -27,11 +28,23 @@ import { FDI_LABEL, PARCELA_OPTIONS, fdiOptionsFor, modalitiesFor, shiftsFor } f
 import { isoToBr, todayLocalIso } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
 
+/** Dados que já vêm preenchidos (ex.: conversão de uma Promessa de Pagamento). */
+export interface NewSalePrefill {
+  sellerId?: string;
+  opportunityNumber?: string;
+  candidateName?: string;
+  notes?: string;
+}
+
 interface NewSaleModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
+  /** Recebe a venda criada (também quando ficou na fila sem conexão). */
+  onSuccess?: (sale?: Sale) => void;
   initialProduct?: MainProductType;
+  prefill?: NewSalePrefill;
+  /** Título no topo do formulário (padrão "Nova venda"). */
+  title?: string;
 }
 
 const getTodayDateStr = todayLocalIso;
@@ -43,17 +56,19 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
-  initialProduct
+  initialProduct,
+  prefill,
+  title = 'Nova venda'
 }) => {
   const { currentUser, profiles } = useAuth();
   const { sales, addSale, findSaleByOpportunity } = useSales();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [selectedSellerId, setSelectedSellerId] = useState(currentUser?.id || '');
+  const [selectedSellerId, setSelectedSellerId] = useState(prefill?.sellerId || currentUser?.id || '');
   // Nada vem marcado: o consultor escolhe cada opção (ver supabase/vendas-completas.sql).
   const [mainProduct, setMainProduct] = useState<MainProductType | ''>(initialProduct || '');
-  const [opportunityNumber, setOpportunityNumber] = useState('');
-  const [candidateName, setCandidateName] = useState('');
+  const [opportunityNumber, setOpportunityNumber] = useState(prefill?.opportunityNumber || '');
+  const [candidateName, setCandidateName] = useState(prefill?.candidateName || '');
   const [saleDateIso, setSaleDateIso] = useState(getTodayDateStr());
   const [fdiChannel, setFdiChannel] = useState<ProductChannelFDI | ''>('');
   const [modality, setModality] = useState<ModalityType | ''>('');
@@ -63,7 +78,7 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
   const [hasBolsaConvenio, setHasBolsaConvenio] = useState<boolean | null>(null);
   const [missing, setMissing] = useState<Set<MissingKey>>(new Set());
   const [empresaConvenio, setEmpresaConvenio] = useState('');
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(prefill?.notes || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   // Trava contra clique duplo: o estado só atualiza no próximo render, a ref é imediata.
@@ -112,10 +127,10 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
       return;
     }
     setStep(1);
-    setSelectedSellerId(currentUser?.id || '');
+    setSelectedSellerId(prefill?.sellerId || currentUser?.id || '');
     setMainProduct(initialProduct || '');
-    setOpportunityNumber('');
-    setCandidateName('');
+    setOpportunityNumber(prefill?.opportunityNumber || '');
+    setCandidateName(prefill?.candidateName || '');
     setSaleDateIso(getTodayDateStr());
     setFdiChannel('');
     setModality('');
@@ -124,11 +139,11 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
     setHasBolsaConvenio(null);
     setMissing(new Set());
     setEmpresaConvenio('');
-    setNotes('');
+    setNotes(prefill?.notes || '');
     setErrorMessage(null);
     setSuccessMessage(null);
     wasOpenRef.current = true;
-  }, [isOpen, currentUser?.id, initialProduct]);
+  }, [isOpen, currentUser?.id, initialProduct, prefill]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -287,7 +302,7 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
         if (response.sale) {
           // Sem conexão: a venda ficou na fila do aparelho. Não pode ser lançada de novo.
           setSuccessMessage('Venda guardada neste aparelho. Ela será enviada assim que a conexão voltar.');
-          onSuccess?.();
+          onSuccess?.(response.sale);
         } else {
           setErrorMessage(response.error || 'Não foi possível registrar a venda.');
           if (response.duplicate) setStep(1);
@@ -298,7 +313,7 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
       }
 
       setSuccessMessage('Venda registrada com sucesso!');
-      onSuccess?.();
+      onSuccess?.(response.sale);
       submittingRef.current = false;
       setIsSubmitting(false);
     } catch (err) {
@@ -343,7 +358,7 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
             <div className="flex items-center gap-2">
               <div className="w-9 h-9 rounded-xl bg-[#00478f] text-white flex items-center justify-center font-bold text-xs">R9</div>
               <div>
-                <h2 className="text-base font-bold text-gray-900">Nova venda</h2>
+                <h2 className="text-base font-bold text-gray-900">{title}</h2>
                 <p className="text-[11px] text-gray-500">Cadastre a venda em três etapas</p>
               </div>
             </div>
@@ -384,7 +399,7 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
 
               <div className="space-y-4">
                 <FieldLabel icon={<Users className="w-4 h-4" />} label="Consultor" />
-                <select value={selectedSellerId} onChange={e => setSelectedSellerId(e.target.value)} className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" name="src_components_sales_newsalemodal_tsx_select_1">
+                <select value={selectedSellerId} onChange={e => setSelectedSellerId(e.target.value)} className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]">
                   {availableConsultants.map(p => <option key={p.id} value={p.id}>{p.name}{p.id === currentUser?.id ? ' (você)' : ''}</option>)}
                 </select>
                 {selectedSellerId && selectedSellerId !== currentUser?.id && currentUser?.role !== 'admin' && (
@@ -392,14 +407,14 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
                 )}
 
                 <FieldLabel icon={<Hash className="w-4 h-4" />} label="Oportunidade" />
-                <input value={opportunityNumber} onChange={e => setOpportunityNumber(e.target.value)} placeholder="Número da oportunidade" inputMode="numeric" className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" name="src_components_sales_newsalemodal_tsx_input_2" />
+                <input value={opportunityNumber} onChange={e => setOpportunityNumber(e.target.value)} placeholder="Número da oportunidade" inputMode="numeric" className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" />
 
                 <FieldLabel icon={<User className="w-4 h-4" />} label="Aluno" />
-                <input value={candidateName} onChange={e => setCandidateName(e.target.value)} placeholder="Nome completo do aluno" className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" name="src_components_sales_newsalemodal_tsx_input_3" />
+                <input value={candidateName} onChange={e => setCandidateName(e.target.value)} placeholder="Nome completo do aluno" className="w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" />
 
                 <FieldLabel icon={<CalendarDays className="w-4 h-4" />} label="Data" />
                 <div className="flex gap-2">
-                  <input type="date" value={saleDateIso} max={getTodayDateStr()} onChange={e => setSaleDateIso(e.target.value)} className="flex-1 h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" name="src_components_sales_newsalemodal_tsx_input_4" />
+                  <input type="date" value={saleDateIso} max={getTodayDateStr()} onChange={e => setSaleDateIso(e.target.value)} className="flex-1 h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" />
                   <button type="button" onClick={() => setSaleDateIso(getTodayDateStr())} className="px-4 rounded-xl bg-gray-100 border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-blue-50 hover:text-[#0052cc]">Hoje</button>
                 </div>
               </div>
@@ -480,13 +495,13 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
                   <ChoiceButton active={hasBolsaConvenio === true} label="Sim" onClick={() => { setHasBolsaConvenio(true); clearMissing('bolsa'); }} />
                 </div>
                 {hasBolsaConvenio && (
-                  <input value={empresaConvenio} onChange={e => { setEmpresaConvenio(e.target.value); clearMissing('empresa'); }} placeholder="Nome da empresa" className={`w-full h-11 px-3 rounded-xl border bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc] ${missing.has('empresa') ? 'border-red-300' : 'border-gray-200'}`} name="src_components_sales_newsalemodal_tsx_input_5" />
+                  <input value={empresaConvenio} onChange={e => { setEmpresaConvenio(e.target.value); clearMissing('empresa'); }} placeholder="Nome da empresa" className={`w-full h-11 px-3 rounded-xl border bg-white text-sm outline-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc] ${missing.has('empresa') ? 'border-red-300' : 'border-gray-200'}`} />
                 )}
               </div>
 
               <div>
                 <FieldLabel icon={<FileText className="w-4 h-4" />} label="Observação (opcional)" />
-                <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Alguma informação relevante sobre esta venda?" className="mt-2 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-sm outline-none resize-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" name="src_components_sales_newsalemodal_tsx_textarea_6" />
+                <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Alguma informação relevante sobre esta venda?" className="mt-2 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white text-sm outline-none resize-none focus:ring-2 focus:ring-blue-100 focus:border-[#0052cc]" />
               </div>
 
               {sameStudentSales.length > 0 && (

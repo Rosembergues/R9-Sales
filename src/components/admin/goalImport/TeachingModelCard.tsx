@@ -60,7 +60,7 @@ export const TeachingModelCard: React.FC<TeachingModelCardProps> = ({
             const f = e.target.files?.[0];
             if (f) onFile(f);
             e.currentTarget.value = '';
-          }} name="src_components_admin_goalimportpage_tsx_input_2"
+          }}
         />
 
         {isLoaded ? (

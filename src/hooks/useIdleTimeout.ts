@@ -11,8 +11,8 @@ interface UseIdleTimeoutOptions {
   throttleMs?: number;
 }
 
-/** 3 Horas em milissegundos: 3 * 60 * 60 * 1000 = 10.800.000 ms */
-export const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+/** Reserva se ninguém passar o tempo; o valor usado vem de Limites e Alertas (App.tsx). */
+const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 
 const STORAGE_LAST_ACTIVITY_KEY = 'r9_last_user_activity';
 

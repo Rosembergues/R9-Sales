@@ -32,12 +32,18 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 23 | `coordenacao-cursos.sql` | Cursos da Coordenação (`coordenacao_cursos`: curso, coordenador, meta de fechamento, ordem), `app_settings` (configurações gerais; hoje, o crescimento da Meta Dia) e a função `salvar_cursos_coordenacao`. Já vem com os 18 cursos que estavam no código. |
 | 24 | `textos-e-parcela-leve.sql` | Valor da Parcela Leve (`course_price_settings.parcela_leve_entrada`, padrão R$ 79) também para o bot: nova versão de `bot_course_price_data()`. Os textos editáveis do Fechamento Diário e do Bom Dia usam `app_settings` e não precisam de tabela nova. Depois dos passos 16 e 23. |
 | 25 | `tarefas-prioridades.sql` | Prioridades das tarefas (`tarefas_prioridades`: nome, cor, ordem, padrão), editadas em Configurações → Prioridades das Tarefas, e a função `salvar_prioridades_tarefas` (renomear leva as tarefas junto; remover passa para a padrão). Já vem com Urgente, Alta (padrão), Média e Baixa. Depois do passo 6. |
+| 26 | `promessas-pagamento.sql` | Promessas de Pagamento (`payment_promises`): candidatos que ficaram de pagar, com o dia prometido, em Vendas → Promessas de Pagamento. Convertida em venda, guarda o id da venda. Todos os autorizados veem; altera o consultor, quem cadastrou ou admin. Depois do passo 5. |
 
 Limpezas únicas, só para o banco em produção (não precisam rodar num banco novo):
 
 - `tarefas-modelo-limpeza.sql`: depois da migração das tarefas antigas.
 - `limpeza-legado-automacao.sql`: tira o acesso do Power Automate (não usado) e apaga as 2 importações de metas criadas pelo gatilho antigo.
 - `aposentar-metas-pdf-antigas.sql`: apaga `goal_daily_inbox`, `official_goal_snapshots` e suas funções, que pararam de receber dados em 09/12/2026. Rode depois de alguns dias com a Home certa; apaga o histórico dessas tabelas.
+- `aposentar-tabelas-sem-uso.sql`: apaga `campaigns` (vazia, sem uso) e `academic_period_deadlines` (trocada por `academic_periods`). Confere antes que todo período já foi copiado e, se faltar algum, para sem apagar nada. Depois do passo 22.
+
+Conferência (só leitura, não muda nada):
+
+- `conferir-legado.sql`: conta quantas metas, vendas, tarefas e tags ainda estão em formato antigo e quais tabelas e funções legadas ainda existem. Onde der 0 (ou "coluna não existe"), o código pode deixar de aceitar aquele formato.
 
 > Tabela nova criada depois do passo 5 precisa da sua própria política
 > "Somente usuários autorizados" (veja `metas-pesos.sql` como exemplo), ou o passo 5 deve ser rodado de novo.

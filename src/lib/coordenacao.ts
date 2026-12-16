@@ -184,11 +184,6 @@ const COLUNAS_CLASSIFICADOS = [
   'Forma de Ingresso',
 ];
 
-export interface Tabela {
-  cabecalho: string[];
-  linhas: unknown[][];
-}
-
 function indicePorNome(header: string[], nome: string, arquivo: string) {
   const i = header.indexOf(normalizar(nome));
   if (i < 0) throw new Error(`A coluna "${nome}" não foi encontrada no arquivo de ${arquivo}.`);

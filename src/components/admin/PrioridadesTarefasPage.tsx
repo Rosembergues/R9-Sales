@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Flag, Info, Plus, RotateCw, Trash2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { errorText } from '../../lib/errors';
+import { novaChave, useDraftListActions } from '../common/draftList';
 import {
   MISSING_PRIORITIES_MESSAGE,
   invalidatePrioridadesTarefas,
@@ -27,8 +28,7 @@ interface Draft {
   anterior: string | null;
 }
 
-const novaChave = () => `p-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-const toDrafts = (lista: PriorityDef[]): Draft[] => lista.map(p => ({ key: novaChave(), nome: p.nome, cor: p.cor, padrao: p.padrao, anterior: p.nome }));
+const toDrafts = (lista: PriorityDef[]): Draft[] => lista.map(p => ({ key: novaChave('p'), nome: p.nome, cor: p.cor, padrao: p.padrao, anterior: p.nome }));
 const semChave = (ds: Draft[]) => ds.map(d => ({ nome: d.nome.trim(), cor: d.cor, padrao: d.padrao }));
 
 /** Uso de cada prioridade gravada: tarefas cadastradas e execuções (dias) delas. */
@@ -98,18 +98,9 @@ export const PrioridadesTarefasPage: React.FC = () => {
   const padraoNova = drafts.find(d => d.padrao)?.nome.trim() ?? '';
   const afetadas = impacto.removidas.filter(usada);
 
-  const mudar = (key: string, patch: Partial<Draft>) => setDrafts(ds => ds.map(d => (d.key === key ? { ...d, ...patch } : d)));
+  const { mudar, mover, remover, adicionar: adicionarLinha } = useDraftListActions(setDrafts);
   const marcarPadrao = (key: string) => setDrafts(ds => ds.map(d => ({ ...d, padrao: d.key === key })));
-  const mover = (index: number, delta: number) =>
-    setDrafts(ds => {
-      const alvo = index + delta;
-      if (alvo < 0 || alvo >= ds.length) return ds;
-      const next = [...ds];
-      [next[index], next[alvo]] = [next[alvo], next[index]];
-      return next;
-    });
-  const remover = (key: string) => setDrafts(ds => ds.filter(d => d.key !== key));
-  const adicionar = () => setDrafts(ds => [...ds, { key: novaChave(), nome: '', cor: 'slate', padrao: ds.length === 0, anterior: null }]);
+  const adicionar = () => adicionarLinha(ds => ({ key: novaChave('p'), nome: '', cor: 'slate', padrao: ds.length === 0, anterior: null }));
 
   const gravar = async () => {
     setSaving(true);

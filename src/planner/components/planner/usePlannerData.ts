@@ -4,7 +4,8 @@ import { taskModelService } from '../../services/taskModelService.ts';
 import { getWeekDates, getMonthGrid, formatISO } from '../../utils/dateUtils.ts';
 import { isUserAssignedToTask } from '../../utils/taskFilterUtils.ts';
 import { taskService, mapDbRowToTask, subscribeTaskMutations } from '../../services/taskService.ts';
-import { userService, UserProfile } from '../../services/userService.ts';
+import { toTeamMember } from '../../services/userService.ts';
+import { useAuth } from '../../../context/AuthContext';
 import { tagService } from '../../services/tagService.ts';
 import { supabase } from '../../../lib/supabase';
 import { PlannerProps, NavFilter } from './shared';
@@ -16,14 +17,11 @@ export function usePlannerData(props: PlannerProps) {
   const { user, viewRole: globalViewRole, section = 'calendar', onSectionChange } = props;
   // Estado das Tarefas, Tags/Categorias e Membros reais do Supabase
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [tagBuckets, setTagBuckets] = useState<TagBucket[]>([]);
   const [isLoadingTasks, setIsLoadingTasks] = useState(true);
 
-  // RBAC: Perfil real do usuário logado consultado na tabela 'perfis' do Supabase
-  // Começa pelo que o R9 Hub já sabe (viewRole 'admin' só existe para admin), para a
-  // proteção abaixo não mandar o admin de Gerenciar Tags para o calendário antes da consulta voltar.
-  const [realUserRole, setRealUserRole] = useState<'admin' | 'membro'>(globalViewRole === 'admin' ? 'admin' : 'membro');
+  // Papel real e equipe vêm do login do R9 Hub (AuthContext), que já acompanha a tabela profiles ao vivo.
+  const { currentUser: hubUser, profiles } = useAuth();
   // Modo de visualização para simulação e validação (Exclusivo para Administrador)
   const [simulatedRole, setSimulatedRole] = useState<UserRole>(globalViewRole === 'membro' ? 'member' : 'admin');
 
@@ -33,7 +31,7 @@ export function usePlannerData(props: PlannerProps) {
   }, [globalViewRole]);
 
   // Papel efetivo ativo no momento
-  const isRealAdmin = realUserRole === 'admin';
+  const isRealAdmin = hubUser?.role === 'admin';
   const userRole: UserRole = isRealAdmin ? simulatedRole : 'member';
 
   // Tela ativa dentro do Planejamento (definida pela seção do menu)
@@ -72,127 +70,13 @@ export function usePlannerData(props: PlannerProps) {
     }
   }, [userRole, activeView, onSectionChange]);
 
-  // Sincronizar membros da equipe com a tabela perfis do Supabase
-  const handleProfilesUpdated = useCallback((profiles: UserProfile[]) => {
-    if (!profiles || profiles.length === 0) {
-      setTeamMembers([]);
-      return;
-    }
-    const mappedMembers: TeamMember[] = profiles.map((p) => ({
-      id: p.id,
-      name: p.nome,
-      email: p.email,
-      role: p.funcao === 'admin' ? 'admin' : 'member',
-      avatarColor: p.avatarColor || 'bg-blue-600 text-white',
-      initials: p.initials || p.nome.substring(0, 2).toUpperCase(),
-    }));
-    setTeamMembers(mappedMembers);
-
-    // Se o usuário logado estiver na lista de perfis, sincroniza seu papel real da tabela perfis
-    if (user?.id || user?.email) {
-      const match = mappedMembers.find(
-        (m) =>
-          (user.id && m.id === user.id) ||
-          (user.email && m.email.toLowerCase() === user.email.toLowerCase())
-      );
-      if (match) {
-        const isAdm = match.role === 'admin';
-        setRealUserRole(isAdm ? 'admin' : 'membro');
-      }
-    }
-  }, [user]);
-
-  // Carregar perfil real do usuário logado na tabela 'perfis' e lista da equipe
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadRoleAndProfiles() {
-      try {
-        // 1. Busca direta na tabela 'perfis' pelo id do usuário logado
-        if (user?.id) {
-          const { data: userRecord } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .maybeSingle();
-
-          if (isMounted && userRecord?.role) {
-            const rawRole = userRecord.role.toLowerCase();
-            const isAdm = rawRole === 'admin' || rawRole === 'administrador';
-            setRealUserRole(isAdm ? 'admin' : 'membro');
-            if (!globalViewRole) setSimulatedRole(isAdm ? 'admin' : 'member');
-          } else if (isMounted && user.email) {
-            // Fallback por e-mail se o ID não bater
-            const { data: byEmail } = await supabase
-              .from('profiles')
-              .select('role')
-              .eq('email', user.email)
-              .maybeSingle();
-            if (byEmail?.role) {
-              const rawRole = byEmail.role.toLowerCase();
-              const isAdm = rawRole === 'admin' || rawRole === 'administrador';
-              setRealUserRole(isAdm ? 'admin' : 'membro');
-              if (!globalViewRole) setSimulatedRole(isAdm ? 'admin' : 'member');
-            }
-          }
-        } else if (user?.email) {
-          const { data: byEmail } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('email', user.email)
-            .maybeSingle();
-          if (isMounted && byEmail?.role) {
-            const rawRole = byEmail.role.toLowerCase();
-            const isAdm = rawRole === 'admin' || rawRole === 'administrador';
-            setRealUserRole(isAdm ? 'admin' : 'membro');
-            if (!globalViewRole) setSimulatedRole(isAdm ? 'admin' : 'member');
-          }
-        }
-
-        // 2. Busca lista completa de perfis para a equipe
-        const { data: allProfiles } = await userService.fetchProfiles();
-        if (isMounted && allProfiles) {
-          handleProfilesUpdated(allProfiles);
-        }
-      } catch {
-        // Falha silenciosa
-      } finally {
-        if (isMounted) {
-          }
-      }
-    }
-
-    loadRoleAndProfiles();
-
-    // Sincronização em tempo real da tabela 'perfis'
-    const channel = supabase
-      .channel('perfis-role-sync')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'profiles',
-        },
-        async () => {
-          const { data: userProfile } = await userService.fetchUserProfile(user?.id, user?.email);
-          if (isMounted && userProfile) {
-            const isAdm = userProfile.funcao === 'admin';
-            setRealUserRole(isAdm ? 'admin' : 'membro');
-          }
-          const { data: allProfiles } = await userService.fetchProfiles();
-          if (isMounted && allProfiles) {
-            handleProfilesUpdated(allProfiles);
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      isMounted = false;
-      supabase.removeChannel(channel);
-    };
-  }, [user?.id, user?.email, handleProfilesUpdated]);
+  // Equipe do Planejamento: quem tem acesso (ativos e fora do ranking), na ordem de cadastro.
+  const teamMembers: TeamMember[] = useMemo(
+    () => [...profiles]
+      .sort((x, y) => (x.created_at || '').localeCompare(y.created_at || ''))
+      .map((p, i) => toTeamMember(p, i)),
+    [profiles],
+  );
 
   const currentUser: TeamMember = useMemo(() => {
     const found = teamMembers.find(
@@ -536,13 +420,10 @@ export function usePlannerData(props: PlannerProps) {
     tasks,
     setTasks,
     teamMembers,
-    setTeamMembers,
     tagBuckets,
     setTagBuckets,
     isLoadingTasks,
     setIsLoadingTasks,
-    realUserRole,
-    setRealUserRole,
     simulatedRole,
     setSimulatedRole,
     isRealAdmin,
@@ -559,7 +440,6 @@ export function usePlannerData(props: PlannerProps) {
     setModelModal,
     modelById,
     loadModels,
-    handleProfilesUpdated,
     currentUser,
     loadTasksFromSupabase,
     loadTagsFromSupabase,

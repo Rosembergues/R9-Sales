@@ -1,11 +1,7 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
 import { cachedLoader } from '../lib/supabasePages';
-import { errorText } from '../lib/errors';
+import { readAppSettings, saveAppSetting } from '../lib/appSettings';
 import { LIMITES_KEY, definirLimites, juntarLimites, limitesAtuais, type Limites } from '../lib/limites';
-
-const MISSING_TABLE_MESSAGE = 'A tabela app_settings ainda não existe no banco. Rode supabase/coordenacao-cursos.sql no Supabase.';
-const isMissingTable = (msg: string) => /app_settings/.test(msg) && /(does not exist|schema cache|not find)/i.test(msg);
 
 const listeners = new Set<(l: Limites) => void>();
 const avisar = (l: Limites) => {
@@ -14,25 +10,11 @@ const avisar = (l: Limites) => {
 };
 
 /** Limites gravados (app_settings); sem nada gravado, os padrões. */
-const loader = cachedLoader(async (): Promise<Limites> => {
-  const { data, error } = await supabase.from('app_settings').select('value').eq('key', LIMITES_KEY).maybeSingle();
-  if (error) throw error;
-  return juntarLimites(data?.value);
-});
+const loader = cachedLoader(async (): Promise<Limites> => juntarLimites((await readAppSettings([LIMITES_KEY])).get(LIMITES_KEY)));
 
 /** Grava os limites (só admin; o banco recusa os demais) e já aplica no site. */
 export async function salvarLimites(value: Limites) {
-  const { data: auth } = await supabase.auth.getUser();
-  const { error } = await supabase.from('app_settings').upsert({
-    key: LIMITES_KEY,
-    value,
-    updated_at: new Date().toISOString(),
-    updated_by: auth.user?.id ?? null,
-  });
-  if (error) {
-    const msg = errorText(error, 'Não foi possível salvar os limites.');
-    throw new Error(isMissingTable(msg) ? MISSING_TABLE_MESSAGE : msg);
-  }
+  await saveAppSetting(LIMITES_KEY, value, 'Não foi possível salvar os limites.');
   loader.invalidate();
   avisar(juntarLimites(value));
 }

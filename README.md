@@ -57,7 +57,7 @@ src/
     dashboard/             R9Dashboard (menu e abas) e Início
     sales/                 planilha de Vendas, Fechamento Diário, lançar/editar venda
     performance/           Desempenho (funil oficial: Inscritos, Mat Fin, Mat Acad)
-    ranking/               Ranking semanal/mensal
+    ranking/               Ranking semanal/mensal (loadRankingData: metas e vendas do período, todas as páginas; usado também pelo Relatório Semanal)
     admin/                 Gerenciar Equipe, Gerenciar Metas (goalManagement/), Importar Metas (goalImport/), Períodos Acadêmicos, Cursos da Coordenação, Prioridades das Tarefas, Limites e Alertas
     prices/                Comparador de Preços; consulta/ = Consulta de Preços de Cursos (vendedores)
     messages/              Repositório de Mensagens
@@ -73,7 +73,8 @@ src/
   lib/                     regras sem tela (testáveis):
     supabase.ts            conexão única com o banco
     supabasePages.ts       ler todas as linhas em páginas de 1000 e o cache de 5 minutos dos hooks
-    localCache.ts          o que fica guardado no navegador (fila offline, perfis, metas)
+    localCache.ts          o que fica guardado no navegador (fila offline de vendas e o perfil logado; metas e lista da equipe não)
+    appSettings.ts         ler e gravar as configurações gerais (app_settings): Limites, textos editáveis, crescimento da Coordenação
     dates.ts               datas no fuso local
     saleOptions.ts         produtos, modalidades, turnos, FDI e campos obrigatórios da venda
     saleStyles.ts          cores das FDI
@@ -93,7 +94,7 @@ src/
     readSheetRows.ts, simpleXlsx.ts   ler planilha/CSV e gerar .xlsx simples
     cells.ts               número e data de uma célula de planilha (preços e metas)
     text.ts, download.ts   tirar acentos; baixar arquivo gerado no navegador
-    errors.ts              texto de erro
+    errors.ts              texto de erro e o aviso "rode o SQL" quando uma tabela ainda não existe no banco
     dbTypes.ts             formato das linhas lidas do banco (tarefas, metas, comparador...)
 supabase/                  scripts do banco e a ordem de execução
 server/                    bot de WhatsApp (webhook); api/whatsapp.js é gerado dele (npm run bot:build)
@@ -116,7 +117,9 @@ scripts/
 
 - **Datas:** use `lib/dates.ts` (inclusive no nome de arquivos baixados: `todayLocalIso()`). Nunca `toISOString().slice(0, 10)` para "hoje": em Brasília, depois das 21h já é o dia seguinte em UTC. Para comparar dias, compare textos `aaaa-mm-dd`.
 - **Opções de venda** (modalidade, turno, FDI) só em `lib/saleOptions.ts`; cores só em `lib/saleStyles.ts`.
-- **Erros:** `catch (err)` + `errorText(err, 'mensagem padrão')`.
+- **Erros:** `catch (err)` + `errorText(err, 'mensagem padrão')`. Tabela nova que pode faltar no banco: `withMissingSqlHint`/`isMissingDbObject` (`lib/errors.ts`) com o nome do SQL a rodar.
+- **Configurações gerais:** chave nova em `app_settings` passa por `readAppSettings`/`saveAppSetting` (`lib/appSettings.ts`). Tela de lista editável (linhas com subir/descer/remover) usa `useDraftListActions` (`components/common/draftList.ts`).
+- **Equipe e papel:** vêm só do `AuthContext` (que acompanha a tabela `profiles` ao vivo). Nenhuma tela busca o papel de quem está logado por conta própria.
 - **Sem `any`:** dado vindo do banco recebe o tipo de `lib/dbTypes.ts` no ponto em que chega (`data as GoalDailyRow[]`).
 - **Telas grandes** seguem o mesmo desenho: um hook com o estado e as ações (`useX`) e blocos da tela que recebem `st` (o resultado do hook).
 - **Banco:** toda regra de segurança fica no Supabase (RLS e gatilhos). A tela só esconde botões; quem bloqueia é o banco.
@@ -129,7 +132,7 @@ scripts/
 
 ### Vendas & Operação
 - **Venda sempre completa:** o formulário começa sem nada marcado (produto, FDI, modalidade, turno, parcela leve e bolsa). O turno é marcado sozinho quando só existe uma opção (EAD, Flex e Pós Digital são "Virtual"). O banco recusa venda nova incompleta.
-- **Vendas:** filtros de período, consultor, produto, modalidade, FDI, turno e "Só as minhas" valem para todas as vendas. Exportar leva tudo o que foi filtrado. Venda nova aparece sem recarregar. Vendas antigas sem algum campo aparecem como "Falta preencher" e o filtro **Cadastros incompletos** lista essas vendas.
+- **Vendas:** filtros de período, consultor, produto, modalidade, FDI, turno e "Só as minhas" valem para todas as vendas. Exportar leva tudo o que foi filtrado. Venda nova aparece sem recarregar. Vendas antigas sem algum campo aparecem como "Falta preencher" e o filtro **Cadastros incompletos** lista essas vendas. O site nunca inventa o que falta: venda de Graduação sem modalidade conta na Graduação Total do Ranking, mas em nenhuma BU.
 - **Fechamento Diário:** totais do dia por modalidade, FDI e consultor; "Copiar Fechamento" gera o texto para o WhatsApp. O admin troca o título (`{data}` vira a data) e o rodapé em **Editar textos**; ficam em `app_settings` (`fechamento_diario_textos`).
 - Uma oportunidade só pode ser lançada uma vez. Consultor pode lançar para colega; só o dono da venda ou um admin edita.
 
@@ -172,7 +175,7 @@ scripts/
 - **Gerador - Bom Dia Captação:** escolha o dia e baixe a arte em PNG. Não precisa subir PDF: os números (linha M.FIN do "Funil de Captação - Sava" de cada BU: meta até a data, realizado e meta final) vêm da importação diária do Power BI. BU Presencial = Presencial + Semi + Ao Vivo; BU Digital = funil da BU Digital (EAD, com o FLEX). Usa o período e a importação mais recentes até o dia escolhido; se ainda não houver a importação do dia, a tela avisa. O admin troca as descrições das BUs e a frase do rodapé da imagem em **Editar textos** (`app_settings.bom_dia_textos`; padrões em `lib/textosEditaveis.ts`).
 - **Relatório Semanal:** escolha a data da reunião e baixe o PowerPoint "Resultados de Captação" (`RESULTADOS_DIARIOS_R9_dd.mm.pptx`). Não precisa subir PDF: tudo sai do que a importação diária do Power BI já gravou (`supabase/relatorio-semanal-sistema.sql`). B.U. PRES. = Presencial + Semi + Ao Vivo e B.U. DIG. = EAD, no período mais novo de cada uma (importação de até 7 dias antes). Funil com INSC, M.FIN e M.ACAD (CLAS e SAVA saíram; a conversão do M.FIN é sobre os inscritos); ranking com a tabela inteira de unidades; curva sem AA-1. A importação do dia D traz o acumulado até D−1, então o valor de um dia na "Curva da semana" só aparece quando há as duas importações (do dia e do seguinte); a tela lista as que faltam e o comando `--data` para recuperar. A curva acumulada começa no 1º dia importado e vai até a data limite do período. Curva completa: o relatório usa a curva diária que a tela "Importar metas" já grava (o Excel da Curva Funil de cada modalidade, a importação ativa mais recente; BU = soma das modalidades). Com ela a "Curva da semana" sai com todos os dias (realizado até o último dia com venda) e a curva acumulada vai do começo ao fim do ciclo; sem ela, fica a curva da importação diária. Técnico com FIN. DOC e a tabela por curso. O Rank de boletos vem das vendas do site (mês da data da reunião, Graduação Total, mesmas regras do Ranking Mensal). O modelo fica em `src/assets/relatorio-semanal-modelo.pptx`: para mudar o visual, edite esse arquivo mantendo a ordem dos slides e os nomes das formas (Painel de Seleção do PowerPoint).
 - **Limites e Alertas** (Configurações → Limites e Alertas, `/configuracoes/limites`): quando o % da meta fica verde/amarelo/vermelho (Home e Desempenho, padrão 100%/90%; Desempenho por Curso e Relatório Semanal, padrão 100%/80%), a saída automática do site (padrão 3 horas sem uso) e quantos dias de atraso a importação pode ter para entrar no Relatório Semanal (padrão 7). Grava em `app_settings`, chave `limites` (não precisa de SQL novo); regras em `src/lib/limites.ts`.
-- **Composição das BUs:** qual modalidade da Graduação é de qual BU fica só em `src/lib/businessUnits.ts` (hoje BU Presencial = Presencial + Semipresencial + Ao Vivo; BU Digital = EAD + Flex). Mudou a composição? Troque o `bu` da modalidade ali: vale para a BU das vendas novas, Ranking, metas, Home, Desempenho, Bom Dia, Relatório Semanal e os textos que listam as modalidades. O script Python só lê os PDFs e não precisa mudar.
+- **Composição das BUs:** qual modalidade da Graduação é de qual BU fica só em `src/lib/businessUnits.ts` (hoje BU Presencial = Presencial + Semipresencial + Ao Vivo; BU Digital = EAD + Flex). Mudou a composição? Troque o `bu` da modalidade ali (o nome da modalidade na venda ou no relatório vira grupo por `grupoDaModalidade`, no mesmo arquivo): vale para a BU das vendas novas, Ranking, metas, Home, Desempenho, Bom Dia, Relatório Semanal e os textos que listam as modalidades. O script Python só lê os PDFs e não precisa mudar.
 - **Cursos da Coordenação** (Configurações → Cursos da Coordenação, `/configuracoes/cursos-coordenacao`): lista dos cursos acompanhados (nome como vem nas planilhas), coordenador, meta de fechamento e ordem, mais o crescimento sobre o ano anterior (tabelas `coordenacao_cursos` e `app_settings`, `supabase/coordenacao-cursos.sql`). Vale para as duas ferramentas abaixo. A tela grava tudo de uma vez (`salvar_cursos_coordenacao`). Com mais de 18 cursos, as linhas da arte encolhem para caber.
 - **Coordenação - Desempenho de Cursos x Meta:** lê a planilha de indicadores (3º grupo de colunas) e gera a imagem com os cursos e coordenadores cadastrados. Meta Dia = AA × crescimento; Meta Fech = a cadastrada, ou a META FECH da planilha quando o curso não tem meta cadastrada.
 - **Coordenação - Planilhas por Curso:** Classificados + Trancados/Abandono → um .zip com uma pasta por curso. CSV com `;` ou `,` é reconhecido sozinho. Os períodos aceitos são os que estão em captação em Configurações → Períodos Acadêmicos.

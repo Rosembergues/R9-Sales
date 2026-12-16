@@ -10,16 +10,13 @@ import { stripAccents } from './text';
 export const normalizeOpportunity = (value: unknown): string =>
   String(value ?? '').replace(/\s+/g, '').toUpperCase();
 
-/** Valores gerados pelo sistema quando a venda antiga não tinha oportunidade (ex.: "OP-xxxx"). */
-const isSyntheticOpportunity = (value: string) => /^OP-/.test(value);
-
 const saleOpportunity = (sale: Pick<Sale, 'custom_data'>): string =>
   normalizeOpportunity(sale.custom_data?.opportunity_number);
 
 /** Venda já carregada com a mesma oportunidade (ignorando a própria venda em edição). */
 export function findDuplicateByOpportunity(sales: Sale[], opportunity: string, excludeId?: string): Sale | null {
   const key = normalizeOpportunity(opportunity);
-  if (!key || isSyntheticOpportunity(key)) return null;
+  if (!key) return null;
   return sales.find(s => s.id !== excludeId && saleOpportunity(s) === key) ?? null;
 }
 

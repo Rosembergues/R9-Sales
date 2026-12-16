@@ -2,10 +2,10 @@ import React from 'react';
 import { Medal, Trophy } from 'lucide-react';
 import type { UnitRankingRow } from '../../lib/dbTypes';
 import type { UnitRankingState } from '../../hooks/useUnitRanking';
-import { numbersDate } from '../../lib/dates';
+import { isoToDayMonth, numbersDate } from '../../lib/dates';
 
 const fmt = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
-const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const fmtDate = isoToDayMonth;
 
 const BU_LABEL: Record<UnitRankingRow['bu'], string> = {
   bu_presencial: 'BU Presencial',

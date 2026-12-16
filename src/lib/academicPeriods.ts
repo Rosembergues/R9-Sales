@@ -1,3 +1,5 @@
+import { isMissingDbObject } from './errors';
+
 /**
  * Períodos acadêmicos (tabela academic_periods, editada em Configurações → Períodos Acadêmicos).
  * Regras sem tela: formato do código, ordem e qual período é o padrão.
@@ -54,10 +56,7 @@ export const deadlinesOf = (periods: AcademicPeriodRow[]): Record<string, string
   Object.fromEntries(periods.filter(p => p.closing_date).map(p => [p.code, p.closing_date as string]));
 
 /** Erro de tabela que ainda não existe no banco (SQL não rodado). */
-export const isMissingPeriodsTable = (err: unknown) => {
-  const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : String(err ?? '');
-  return /academic_periods/.test(msg) && /(does not exist|schema cache|not find)/i.test(msg);
-};
+export const isMissingPeriodsTable = (err: unknown) => isMissingDbObject(err, ['academic_periods']);
 
 export const MISSING_TABLE_MESSAGE =
   'O cadastro de períodos ainda não existe no banco. Rode supabase/periodos-academicos.sql no Supabase.';

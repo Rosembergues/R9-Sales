@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { supabase } from '../../../lib/supabase';
-import { LocalSyncEngine } from '../../../lib/localCache';
 import { Goal, DatabaseGoalRecord, ConsultantGoalValues } from '../../../types';
 import { GoalFilePreview, GoalImportGroup, summarizeImportedGoals } from '../../../lib/goalImport';
 import { latestPerPeriodAndGroup } from '../../../lib/goalImportService';
@@ -255,13 +254,12 @@ export function useGoalManagement(props: GoalManagementPageProps) {
         loadedGoals = (data as DatabaseGoalRecord[]) || [];
       }
       // Complementa também quando o período existe, mas as metas individuais antigas
-      // ainda não possuem goal_period_id. Aceita os tipos em inglês e português.
+      // ainda não possuem goal_period_id (30 metas no banco em 10/12/2026).
       if (!period?.id || loadedGoals.length === 0) {
-        const legacyTypes = configType === 'mensal' ? ['month', 'mensal'] : ['week', 'semanal'];
         const { data, error } = await supabase
           .from('goals')
           .select('*')
-          .in('type', legacyTypes)
+          .eq('type', type)
           .eq('reference_start', referenceStart);
         if (error) throw error;
         loadedGoals = (data as DatabaseGoalRecord[]) || [];
@@ -432,7 +430,7 @@ export function useGoalManagement(props: GoalManagementPageProps) {
       .from('goals')
       .update({ ajuste_manual: false })
       .eq('user_id', userId)
-      .in('type', type === 'month' ? ['month', 'mensal'] : ['week', 'semanal'])
+      .eq('type', type)
       .eq('reference_start', currentPeriod.start);
     if (error) {
       setToast({ type: 'error', message: error.message });
@@ -566,78 +564,11 @@ export function useGoalManagement(props: GoalManagementPageProps) {
         };
       });
 
-      // Grava com target_bu_presencial e target_bu_digital
       const { error: fullError } = await supabase
         .from('goals')
         .upsert(payload, { onConflict: 'user_id,type,reference_start,academic_period' });
 
-      if (fullError) {
-        // Coluna ajuste_manual ainda não criada (supabase/metas-pesos.sql): salva sem ela
-        if (fullError.message?.includes('ajuste_manual')) {
-          const { error: noFlagError } = await supabase
-            .from('goals')
-            .upsert(payload.map(({ ajuste_manual, ...rest }) => rest), { onConflict: 'user_id,type,reference_start,academic_period' });
-          if (noFlagError) throw noFlagError;
-        } else
-        // Banco antigo sem as colunas de BU: grava só as colunas padrão
-        if (fullError.message?.includes('target_bu_presencial')) {
-          console.warn('Colunas de BU não encontradas no Supabase; usando colunas padrão.');
-          const legacyPayload = payload.map(item => ({
-            user_id: item.user_id,
-            type: item.type,
-            reference_start: item.reference_start,
-            reference_end: item.reference_end,
-            academic_period: item.academic_period,
-            goal_period_id: item.goal_period_id,
-            target_graduacao: item.target_graduacao,
-            target_pos: item.target_pos,
-            target_tecnico: item.target_tecnico,
-            target_total: item.target_total,
-          }));
-
-          const { error: fallbackErr } = await supabase
-            .from('goals')
-            .upsert(legacyPayload, { onConflict: 'user_id,type,reference_start,academic_period' });
-
-          if (fallbackErr) throw fallbackErr;
-        } else {
-          throw fullError;
-        }
-      }
-
-      // Sync local storage
-      const local = LocalSyncEngine.getGoals();
-      const merged = [...local];
-      payload.forEach(item => {
-        const index = merged.findIndex(
-          g =>
-            g.user_id === item.user_id &&
-            (g.type === type ||
-              (type === 'month' && g.type === 'mensal') ||
-              (type === 'week' && g.type === 'semanal')) &&
-            g.reference_start === referenceStart
-        );
-        const record: Goal = {
-          id: index >= 0 ? merged[index].id : crypto.randomUUID(),
-          user_id: item.user_id,
-          type,
-          target_bu_presencial: item.target_bu_presencial,
-          target_bu_digital: item.target_bu_digital,
-          target_graduacao: item.target_graduacao,
-          target_pos: item.target_pos,
-          target_tecnico: item.target_tecnico,
-          target_total: item.target_total,
-          reference_start: referenceStart,
-          reference_end: referenceEnd,
-          month: selectedMonth,
-          year: selectedYear,
-          updated_at: new Date().toISOString(),
-          goal_period_id: goalPeriodId,
-        };
-        if (index >= 0) merged[index] = record;
-        else merged.push(record);
-      });
-      LocalSyncEngine.saveGoals(merged);
+      if (fullError) throw fullError;
 
       setSavedTeamConfig({ ...teamConfig });
 
