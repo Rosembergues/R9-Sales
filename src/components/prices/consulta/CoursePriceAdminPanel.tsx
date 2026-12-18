@@ -80,6 +80,7 @@ const TableUpload: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
       courses: new Set(p.offers.map(o => o.courseName)).size,
       byIngress: INGRESS_TYPES.map(t => ({ label: t.label, n: p.offers.filter(o => o.ingress === t.key).length })),
       modalities: Array.from(new Set(p.offers.map(o => o.modality))).sort(),
+      areaCampuses: new Set((p.areaOffers ?? []).map(o => o.campus)).size,
     }
     : null;
 
@@ -88,7 +89,8 @@ const TableUpload: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
       <div>
         <h3 className="text-sm font-bold text-slate-900">Atualizar tabela de preços</h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Envie a planilha TD (.xlsx). Ela é lida aqui no navegador e, ao publicar, vale na hora para toda a equipe.
+          Envie a planilha TD (.xlsx), pode ser a do Brasil todo. Ela é lida aqui no navegador e só as unidades da área ficam:
+          Taquara na tela e no bot do R9, todas no bot das unidades. Ao publicar, vale na hora para toda a equipe.
         </p>
       </div>
 
@@ -100,7 +102,7 @@ const TableUpload: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
       >
         <input {...inputProps} />
         {st.parsing ? (
-          <p className="text-xs text-slate-500 flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Lendo a planilha...</p>
+          <p className="text-xs text-slate-500 flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Lendo a planilha...{st.parseProgress > 0 && ` ${Math.round(st.parseProgress * 100)}%`}</p>
         ) : (
           <>
             <Upload className="w-5 h-5 text-slate-400 mx-auto" />
@@ -133,7 +135,8 @@ const TableUpload: React.FC<{ st: CoursePriceLookupState }> = ({ st }) => {
           ))}
           {!p.errors.length && (
             <ul className="text-xs text-slate-600 space-y-0.5">
-              <li><b>{p.sourceRows}</b> linhas de curso → <b>{p.offers.length}</b> ofertas, <b>{summary.courses}</b> cursos</li>
+              <li><b>{p.sourceRows}</b> linhas das unidades da área → <b>{p.offers.length}</b> ofertas de Taquara, <b>{summary.courses}</b> cursos</li>
+              {p.areaOffers && <li>Bot das unidades: <b>{p.areaOffers.length}</b> ofertas em <b>{summary.areaCampuses}</b> campus/polos</li>}
               <li>Modalidades: {summary.modalities.join(', ')}</li>
               <li>Por ingresso: {summary.byIngress.map(i => `${i.label} ${i.n}`).join(' · ')}</li>
               {st.table && <li className="text-slate-400">Tabela atual: {st.table.offer_count} ofertas ({tableName(st.table)})</li>}

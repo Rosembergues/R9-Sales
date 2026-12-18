@@ -268,3 +268,49 @@ test('valor da Parcela Leve configurado vale na lista e no texto do bot', () => 
   assert.match((out[0] as { body: string }).body, /3 primeiras mensalidades: \*R\$\s89,00\*/);
   assert.match((out[0] as { body: string }).body, /57 parcelas de R\$\s109,24/);
 });
+
+// ---------------------------------------------------------------------------
+// Bot das unidades da área (segundo número)
+// ---------------------------------------------------------------------------
+
+/** Mesmo curso EAD em 12 polos da área: a lista de unidades passa de 10 e vira páginas. */
+const AREA_POLOS = [
+  'POLO COPACABANA - RIO DE JANEIRO - RJ', 'POLO BARRA WORLD - RECREIO - RJ', 'POLO TOM JOBIM - BARRA DA TIJUCA - RJ',
+  'POLO GERAL AO VIVO', 'POLO R9 - TAQUARA - RJ', 'POLO WEST SHOPPING - CAMPO GRANDE - RJ', 'POLO MARACANA - RIO DE JANEIRO - RJ',
+  'POLO SULACAP - RIO DE JANEIRO - RJ', 'POLO SANTA CRUZ - RIO DE JANEIRO - RJ', 'POLO VARGEM PEQUENA - RIO DE JANEIRO - RJ',
+  'POLO JACUECANGA I - ANGRA DOS REIS - RJ', 'POLO CENTRO I - RIO DE JANEIRO - RJ',
+];
+const areaRows = [HEADER, ...AREA_POLOS.map(p => [p, 2, 'ADMINISTRACAO', 'VIRTUAL', 'BACHARELADO', 'EAD', '535.3', '159 1°S + 199 CT', '-', '-', '-', 8])];
+const areaTable: BotTable = { id: 'abc123-xyz', scope: 'area', offers: parseCoursePriceSheet(areaRows, 't.xlsx', 't').offers };
+const areaTap = (id: string) => checkLimits(replyTo({ type: 'reply', id }, areaTable, null).messages);
+
+test('bot das unidades: boas-vindas do R9Hub; o do R9 continua igual', () => {
+  const area = replyTo({ type: 'text', text: 'oi' }, areaTable, null).messages[0] as { body: string };
+  assert.match(area.body, /Eu sou o \*R9Hub\*, o bot de preços da Estácio/);
+  assert.match((say('oi')[0] as { body: string }).body, /bot de preços do \*R9\*/);
+});
+
+test('bot das unidades: unidade com nome curto, polo embaixo e "Ver mais" depois de 9', () => {
+  let out = checkLimits(replyTo({ type: 'text', text: 'administracao' }, areaTable, null).messages);
+  assert.match((out[0] as { body: string }).body, /Qual \*unidade\*/);
+  const first = options(out[0]);
+  assert.equal(first.length, 10);
+  assert.deepEqual(first.slice(0, 3).map(o => o.title), ['Angra (Jacuecanga)', 'Barra (Tom Jobim)', 'Campo Grande (West)']);
+  assert.equal(first[2].description, 'Polo West Shopping - Campo Grande - RJ');
+  assert.equal(first[9].title, 'Ver mais unidades ➡️');
+  out = areaTap(first[9].id);
+  const second = options(out[0]);
+  assert.deepEqual(second.map(o => o.title), ['Sulacap', 'Taquara (R9)', 'Vargem Pequena', '⬅️ Voltar ao começo']);
+  // Escolher a unidade da segunda página segue a conversa normalmente.
+  out = areaTap(second[1].id);
+  assert.match((out[0] as { body: string }).body, /📍 Polo R9 - Taquara - RJ/);
+  assert.match((out[0] as { body: string }).body, /forma de ingresso|bolsa extra/);
+  // A primeira página de novo pelo "Voltar ao começo".
+  assert.equal(options(areaTap(second[3].id)[0])[0].title, 'Angra (Jacuecanga)');
+});
+
+test('botão de um bot não vale no outro (tabela marcada por bot)', () => {
+  const out = checkLimits(replyTo({ type: 'text', text: 'administracao' }, areaTable, null).messages);
+  const areaId = options(out[0])[0].id;
+  assert.match((tap(areaId)[0] as { body: string }).body, /tabela de preços foi atualizada/);
+});

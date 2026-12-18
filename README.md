@@ -163,7 +163,9 @@ scripts/
 - Nome do candidato (opcional) e telefone entram no texto; **Enviar no WhatsApp** abre `wa.me/55…` com a mensagem e **Copiar** copia. O texto pode ser ajustado à mão antes de enviar.
 - Admin, em **Tabela e texto**: envia a planilha (lida no navegador, com resumo antes de publicar) e edita o modelo do texto com `{variáveis}` (lista em `TEMPLATE_VARIABLES`). Linha com variável vazia some. A data da última tabela aparece no topo.
 - A última tabela fica guardada no aparelho: a tela abre na hora, mesmo com sinal fraco. Rótulos das formas de ingresso e acentos dos nomes de curso ficam em `lib/coursePrices.ts` (`INGRESS_TYPES`, `ACCENTED_WORDS`).
-- **Bot de WhatsApp:** a mesma consulta por mensagem (API oficial da Meta, função da Vercel em `/api/whatsapp`). Como ligar: [docs/bot-whatsapp.md](docs/bot-whatsapp.md).
+- **Duração (Parcela Leve):** se a TD vier sem a coluna `DURACAO`, a duração sai da lista guardada em `course_price_settings.course_durations` (`lib/courseDurations.ts`). A ordem de busca é código + modalidade + campus (só exceções), depois código + modalidade, depois nome + grau + modalidade. A carga inicial vem da TD.03 de 10/12/2026 (`supabase/duracao-cursos.sql`). Toda TD publicada com `DURACAO` substitui as durações que trouxer e mantém as outras. Curso sem duração ou com duas durações possíveis fica sem Parcela Leve. O resumo antes de publicar mostra quantos são.
+- **Unidades:** a planilha enviada pode ser a TD do Brasil todo (lida em partes no navegador, `lib/xlsxStream.ts`). Ficam só as unidades da área da coluna F (`lib/priceUnits.ts`): Taquara em `offers` (esta tela e o bot do R9) e todas em `area_offers` (bot das unidades).
+- **Bot de WhatsApp:** a mesma consulta por mensagem (API oficial da Meta, função da Vercel em `/api/whatsapp`), em dois números: o do R9 (só Taquara) e o das unidades da área. Como ligar: [docs/bot-whatsapp.md](docs/bot-whatsapp.md).
 - PWA: "Adicionar à tela inicial" abre direto na Consulta (`public/manifest.webmanifest`). No celular o menu lateral começa recolhido.
 
 ### Comparador de Preços

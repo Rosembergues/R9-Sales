@@ -160,14 +160,17 @@ export function useCoursePriceLookup() {
   const [publishing, setPublishing] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
+  /** Quanto da planilha já foi lido (0 a 1), para a TD grande. */
+  const [parseProgress, setParseProgress] = useState(0);
 
   const readFile = async (file: File) => {
     setImportError(null);
     setImportSuccess(null);
     setParsed(null);
     setParsing(true);
+    setParseProgress(0);
     try {
-      setParsed(await readCoursePriceFile(file));
+      setParsed(await readCoursePriceFile(file, setParseProgress));
     } catch (e) {
       setImportError(errorText(e, 'Não consegui ler a planilha.'));
     } finally {
@@ -183,7 +186,8 @@ export function useCoursePriceLookup() {
       const saved = await saveCoursePriceTable(parsed, { id: currentUser?.id, name: currentUser?.name });
       setTable(saved);
       setParsed(null);
-      setImportSuccess(`Tabela publicada: ${saved.offer_count} ofertas de ${saved.source_rows} linhas.`);
+      const area = parsed.areaOffers?.length ?? 0;
+      setImportSuccess(`Tabela publicada: ${saved.offer_count} ofertas de Taquara${area ? ` e ${area} no bot das unidades` : ''}.`);
     } catch (e) {
       setImportError(describeCoursePriceError(e));
     } finally {
@@ -256,7 +260,7 @@ export function useCoursePriceLookup() {
     message, setEditedMessage, messageEdited: editedMessage !== null, resetMessage: () => setEditedMessage(null),
     whatsappUrl, copyMessage, copied,
     // atualização (admin)
-    parsed, parsing, publishing, importError, importSuccess, readFile, publish, discardParsed,
+    parsed, parsing, parseProgress, publishing, importError, importSuccess, readFile, publish, discardParsed,
     // modelo (admin)
     template, templateDraft, setTemplateDraft, startEditTemplate, cancelEditTemplate, commitTemplate,
     savingTemplate, templateMessage,

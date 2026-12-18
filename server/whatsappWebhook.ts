@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { CourseOffer } from '../src/lib/coursePrices';
 import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL, cleanUrl } from '../src/lib/supabaseConfig';
-import { type BotTable, type Incoming, type Outgoing, replyTo, tableDateNotice } from '../src/lib/whatsappBot';
+import { type BotScope, type BotTable, type Incoming, type Outgoing, replyTo, tableDateNotice } from '../src/lib/whatsappBot';
 
 /**
  * Webhook do WhatsApp (API oficial da Meta / Cloud API) — vira api/whatsapp.js.
@@ -11,9 +11,15 @@ import { type BotTable, type Incoming, type Outgoing, replyTo, tableDateNotice }
  * GET  /api/whatsapp → verificação do webhook pela Meta (hub.challenge).
  * POST /api/whatsapp → mensagens recebidas; responde pelo Graph API.
  *
+ * Dois bots no mesmo endereço, separados pelo número que recebeu a mensagem
+ * (metadata.phone_number_id do webhook):
+ *   - número WHATSAPP_AREA_PHONE_NUMBER_ID → bot das unidades da área (bot_course_price_data_area);
+ *   - qualquer outro → bot do R9, só Taquara (bot_course_price_data), como sempre foi.
+ *
  * Variáveis de ambiente (Vercel → Settings → Environment Variables):
  *   WHATSAPP_TOKEN            token permanente (usuário do sistema) com whatsapp_business_messaging
- *   WHATSAPP_PHONE_NUMBER_ID  ID do número do bot (WhatsApp → Configuração da API)
+ *   WHATSAPP_PHONE_NUMBER_ID  ID do número do bot do R9 (WhatsApp → Configuração da API)
+ *   WHATSAPP_AREA_PHONE_NUMBER_ID  ID do número do bot das unidades (opcional; vazio = só o bot do R9)
  *   WHATSAPP_VERIFY_TOKEN     texto qualquer, o mesmo digitado na configuração do webhook
  *   WHATSAPP_APP_SECRET       Chave secreta do app (Configurações do app → Básico)
  *   WHATSAPP_GRAPH_VERSION    opcional, ex.: v23.0
@@ -26,8 +32,18 @@ const GRAPH_VERSION = () => env('WHATSAPP_GRAPH_VERSION') || 'v23.0';
 // Tabela de preços (guardada por 1 minuto entre mensagens)
 // ---------------------------------------------------------------------------
 
-let cache: { table: BotTable | null; at: number } | null = null;
+const cache = new Map<BotScope, { table: BotTable | null; at: number }>();
 const CACHE_MS = 60_000;
+
+/** Bot do número que recebeu a mensagem. */
+export const scopeForNumber = (phoneNumberId: string | undefined): BotScope => {
+  const area = env('WHATSAPP_AREA_PHONE_NUMBER_ID');
+  return area && phoneNumberId === area ? 'area' : 'taquara';
+};
+
+/** Número que envia a resposta de cada bot. */
+const senderNumber = (scope: BotScope) =>
+  scope === 'area' ? env('WHATSAPP_AREA_PHONE_NUMBER_ID') : env('WHATSAPP_PHONE_NUMBER_ID');
 
 /** Chama uma função (RPC) do Supabase com a chave pública. */
 async function rpc(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
@@ -43,14 +59,28 @@ async function rpc(name: string, args: Record<string, unknown> = {}): Promise<un
   return text ? JSON.parse(text) : null;
 }
 
-async function loadTable(): Promise<BotTable | null> {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
-  const data = (await rpc('bot_course_price_data')) as
+async function loadTable(scope: BotScope): Promise<BotTable | null> {
+  const hit = cache.get(scope);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.table;
+  let raw: unknown;
+  if (scope === 'area') {
+    try {
+      raw = await rpc('bot_course_price_data_area');
+    } catch (err) {
+      // Sem o SQL novo, o bot das unidades responde com Taquara em vez de ficar mudo.
+      console.error('[whatsapp] bot das unidades sem bot_course_price_data_area (rodou supabase/bot-unidades.sql?)', err);
+      raw = await rpc('bot_course_price_data');
+    }
+  } else {
+    raw = await rpc('bot_course_price_data');
+  }
+  const data = raw as
     | { id?: string; offers?: CourseOffer[]; template?: string | null; uploaded_at?: string | null; parcela_leve_entrada?: unknown }
     | null;
   const table = data && data.id && Array.isArray(data.offers)
     ? {
         id: String(data.id),
+        scope,
         offers: data.offers,
         template: typeof data.template === 'string' ? data.template : null,
         uploaded_at: typeof data.uploaded_at === 'string' ? data.uploaded_at : null,
@@ -58,7 +88,7 @@ async function loadTable(): Promise<BotTable | null> {
         parcelaLeveEntry: data.parcela_leve_entrada == null ? null : Number(data.parcela_leve_entrada),
       }
     : null;
-  cache = { table, at: Date.now() };
+  cache.set(scope, { table, at: Date.now() });
   return table;
 }
 
@@ -67,12 +97,15 @@ async function loadTable(): Promise<BotTable | null> {
 // O número não é gravado: a chave é um HMAC dele com a chave secreta do app.
 // ---------------------------------------------------------------------------
 
-export const pendingKey = (phone: string, secret: string) =>
-  createHmac('sha256', secret).update(`pending:${phone}`).digest('hex');
+/** Bot do R9 usa a chave de sempre; o das unidades, outra (a mesma pessoa pode falar com os dois). */
+const scoped = (scope: BotScope, phone: string) => (scope === 'area' ? `area:${phone}` : phone);
 
-async function getPending(phone: string): Promise<string | null> {
+export const pendingKey = (phone: string, secret: string, scope: BotScope = 'taquara') =>
+  createHmac('sha256', secret).update(`pending:${scoped(scope, phone)}`).digest('hex');
+
+async function getPending(phone: string, scope: BotScope): Promise<string | null> {
   try {
-    const value = await rpc('bot_pending_get', { p_key: pendingKey(phone, env('WHATSAPP_APP_SECRET')) });
+    const value = await rpc('bot_pending_get', { p_key: pendingKey(phone, env('WHATSAPP_APP_SECRET'), scope) });
     return typeof value === 'string' && value ? value : null;
   } catch (err) {
     console.error('[whatsapp] não consegui ler a espera da bolsa (rodou supabase/bot-whatsapp.sql?)', err);
@@ -80,9 +113,9 @@ async function getPending(phone: string): Promise<string | null> {
   }
 }
 
-async function setPending(phone: string, state: string | null) {
+async function setPending(phone: string, scope: BotScope, state: string | null) {
   try {
-    await rpc('bot_pending_set', { p_key: pendingKey(phone, env('WHATSAPP_APP_SECRET')), p_state: state });
+    await rpc('bot_pending_set', { p_key: pendingKey(phone, env('WHATSAPP_APP_SECRET'), scope), p_state: state });
   } catch (err) {
     console.error('[whatsapp] não consegui guardar a espera da bolsa (rodou supabase/bot-whatsapp.sql?)', err);
   }
@@ -94,16 +127,16 @@ async function setPending(phone: string, state: string | null) {
 // Na memória da função fica um atalho para não perguntar ao banco a cada botão.
 // ---------------------------------------------------------------------------
 
-export const dayKey = (phone: string, secret: string) =>
-  createHmac('sha256', secret).update(`day:${phone}`).digest('hex');
+export const dayKey = (phone: string, secret: string, scope: BotScope = 'taquara') =>
+  createHmac('sha256', secret).update(`day:${scoped(scope, phone)}`).digest('hex');
 
 /** Dia de hoje em Brasília (AAAA-MM-DD). */
 const todaySP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
 const greetedToday = new Map<string, string>();
 
-async function firstReplyToday(phone: string): Promise<boolean> {
-  const key = dayKey(phone, env('WHATSAPP_APP_SECRET'));
+async function firstReplyToday(phone: string, scope: BotScope): Promise<boolean> {
+  const key = dayKey(phone, env('WHATSAPP_APP_SECRET'), scope);
   const today = todaySP();
   if (greetedToday.get(key) === today) return false;
   try {
@@ -140,21 +173,30 @@ interface WaMessage {
 }
 
 interface WaPayload {
-  entry?: Array<{ changes?: Array<{ value?: { messages?: WaMessage[] } }> }>;
+  entry?: Array<{ changes?: Array<{ value?: { metadata?: { phone_number_id?: string }; messages?: WaMessage[] } }> }>;
+}
+
+interface ReceivedMessage {
+  from: string;
+  id: string;
+  input: Incoming;
+  /** Número do bot que recebeu (metadata.phone_number_id). */
+  to?: string;
 }
 
 /** Mensagens recebidas no corpo do webhook (status de entrega e outros eventos são ignorados). */
-export function extractMessages(payload: WaPayload): Array<{ from: string; id: string; input: Incoming }> {
-  const out: Array<{ from: string; id: string; input: Incoming }> = [];
+export function extractMessages(payload: WaPayload): ReceivedMessage[] {
+  const out: ReceivedMessage[] = [];
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
+      const to = change.value?.metadata?.phone_number_id;
       for (const m of change.value?.messages ?? []) {
         let input: Incoming = { type: 'other' };
         if (m.type === 'text' && m.text?.body) input = { type: 'text', text: m.text.body };
         const replyId = m.interactive?.button_reply?.id || m.interactive?.list_reply?.id || m.button?.payload;
         if (m.type === 'interactive' && replyId) input = { type: 'reply', id: replyId };
         if (m.type === 'button' && replyId) input = { type: 'reply', id: replyId };
-        out.push({ from: m.from, id: m.id, input });
+        out.push({ from: m.from, id: m.id, input, to });
       }
     }
   }
@@ -190,8 +232,8 @@ export function toGraphMessage(to: string, m: Outgoing) {
   };
 }
 
-async function send(to: string, messages: Outgoing[]) {
-  const url = `https://graph.facebook.com/${GRAPH_VERSION()}/${env('WHATSAPP_PHONE_NUMBER_ID')}/messages`;
+async function send(scope: BotScope, to: string, messages: Outgoing[]) {
+  const url = `https://graph.facebook.com/${GRAPH_VERSION()}/${senderNumber(scope)}/messages`;
   // Em ordem: o texto para encaminhar precisa chegar antes dos botões.
   for (const m of messages) {
     const res = await fetch(url, {
@@ -240,25 +282,33 @@ export async function POST(request: Request): Promise<Response> {
   const messages = extractMessages(payload).filter(m => !seen.has(m.id));
   if (!messages.length) return new Response('OK', { status: 200 });
 
-  let table: BotTable | null = null;
-  try {
-    table = await loadTable();
-  } catch (err) {
-    console.error('[whatsapp] não consegui ler a tabela de preços', err);
-  }
+  const tables = new Map<BotScope, BotTable | null>();
+  const tableFor = async (scope: BotScope) => {
+    if (!tables.has(scope)) {
+      try {
+        tables.set(scope, await loadTable(scope));
+      } catch (err) {
+        console.error('[whatsapp] não consegui ler a tabela de preços', scope, err);
+        tables.set(scope, null);
+      }
+    }
+    return tables.get(scope) ?? null;
+  };
 
   for (const m of messages) {
     seen.add(m.id);
     if (seen.size > 2000) seen.clear();
     try {
+      const scope = scopeForNumber(m.to);
+      const table = await tableFor(scope);
       // Só texto pode ser a bolsa digitada: botões não precisam consultar a espera.
-      const pending = m.input.type === 'text' && table ? await getPending(m.from) : null;
+      const pending = m.input.type === 'text' && table ? await getPending(m.from, scope) : null;
       const reply = replyTo(m.input, table, pending);
       // Guarda antes de responder, para a próxima mensagem já encontrar a espera.
-      if (reply.pending !== undefined && (reply.pending !== null || pending !== null)) await setPending(m.from, reply.pending);
+      if (reply.pending !== undefined && (reply.pending !== null || pending !== null)) await setPending(m.from, scope, reply.pending);
       const notice = tableDateNotice(table);
-      const out = notice && (await firstReplyToday(m.from)) ? [notice, ...reply.messages] : reply.messages;
-      await send(m.from, out);
+      const out = notice && (await firstReplyToday(m.from, scope)) ? [notice, ...reply.messages] : reply.messages;
+      await send(scope, m.from, out);
     } catch (err) {
       console.error('[whatsapp] erro ao responder', m.from.slice(-4), err);
     }

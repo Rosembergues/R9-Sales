@@ -1,5 +1,6 @@
 import { stripAccents } from './text';
 import { cellNumber } from './cells';
+import type { DurationCatalog } from './courseDurations';
 
 /**
  * Consulta de Preços de Cursos — regras sem tela (reaproveitáveis pelo futuro bot de WhatsApp).
@@ -82,6 +83,13 @@ export interface ParsedCoursePriceSheet extends CoursePriceTable {
   sourceRows: number;
   warnings: string[];
   errors: string[];
+  /**
+   * Ofertas de todas as unidades da área (lib/priceUnits.ts), para o bot das unidades.
+   * `offers` fica só com Taquara (tela do site e bot do R9).
+   */
+  areaOffers?: CourseOffer[];
+  /** Durações que vieram na coluna DURACAO desta planilha: atualizam a lista guardada ao publicar. */
+  durationCatalog?: DurationCatalog | null;
 }
 
 export type Row = unknown[];
@@ -501,22 +509,22 @@ const ACCENTED_WORDS: Record<string, string> = Object.fromEntries(
   ('administração agronômica algorítmica análise animação autônomos biológicas cibernética ciência ciências ' +
     'comércio computação comunicação contábeis contemporânea conteúdo cosmética econômicas educação elétrica ' +
     'energética estética éticos farmácia física formação gestão governança gráfico história humanos imobiliários ' +
-    'informação inglês inteligência investigação jurídicos língua logística manhã matemática mecânica mediação ' +
+    'informação inglês inteligência investigação jurídicos língua logística manhã maracanã matemática mecânica mediação ' +
     'mídias negócios nutrição pedagógica perícia políticas portuária portuguesa produção pública química relações ' +
     'segurança serviço serviços terapêuticas trânsito transição tecnólogo tecnologias tecnologia')
     .split(' ')
     .map(w => [stripAccents(w).toLowerCase(), w]),
 );
-const KEEP_UPPER = new Set(['ia', 'ti', 'ead', 'rj', 'r9', 'ux', 'ui']);
+const KEEP_UPPER = new Set(['ia', 'ti', 'ead', 'rj', 'r9', 'ux', 'ui', 'ii', 'iii']); // ii/iii: Barra III, Centro II
 const LOWER_WORDS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'para', 'a', 'o', 'com', 'no', 'na', 'ao']);
 
 /** "ADMINISTRACAO PUBLICA" → "Administração Pública" (preposições em minúsculo, siglas em maiúsculo). */
 export const titleCase = (value: string): string =>
   value
     .toLowerCase()
-    .split(/(\s+|-|&|\/)/)
+    .split(/(\s+|-|&|\/|\(|\))/)
     .map((w, i) => {
-      if (!w.trim() || /^(\s+|-|&|\/)$/.test(w)) return w;
+      if (!w.trim() || /^(\s+|-|&|\/|\(|\))$/.test(w)) return w;
       if (KEEP_UPPER.has(w)) return w.toUpperCase();
       if (i > 0 && LOWER_WORDS.has(w)) return w;
       const word = ACCENTED_WORDS[stripAccents(w)] ?? w;

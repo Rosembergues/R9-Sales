@@ -127,12 +127,12 @@ var discountOf = (value, fullPrice) => value === null || fullPrice <= 0 ? null :
 var formatBRL = (n) => n === null ? "\u2014" : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 var formatPct = (fraction) => fraction === null ? "\u2014" : `${(fraction * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 var ACCENTED_WORDS = Object.fromEntries(
-  "administra\xE7\xE3o agron\xF4mica algor\xEDtmica an\xE1lise anima\xE7\xE3o aut\xF4nomos biol\xF3gicas cibern\xE9tica ci\xEAncia ci\xEAncias com\xE9rcio computa\xE7\xE3o comunica\xE7\xE3o cont\xE1beis contempor\xE2nea conte\xFAdo cosm\xE9tica econ\xF4micas educa\xE7\xE3o el\xE9trica energ\xE9tica est\xE9tica \xE9ticos farm\xE1cia f\xEDsica forma\xE7\xE3o gest\xE3o governan\xE7a gr\xE1fico hist\xF3ria humanos imobili\xE1rios informa\xE7\xE3o ingl\xEAs intelig\xEAncia investiga\xE7\xE3o jur\xEDdicos l\xEDngua log\xEDstica manh\xE3 matem\xE1tica mec\xE2nica media\xE7\xE3o m\xEDdias neg\xF3cios nutri\xE7\xE3o pedag\xF3gica per\xEDcia pol\xEDticas portu\xE1ria portuguesa produ\xE7\xE3o p\xFAblica qu\xEDmica rela\xE7\xF5es seguran\xE7a servi\xE7o servi\xE7os terap\xEAuticas tr\xE2nsito transi\xE7\xE3o tecn\xF3logo tecnologias tecnologia".split(" ").map((w) => [stripAccents(w).toLowerCase(), w])
+  "administra\xE7\xE3o agron\xF4mica algor\xEDtmica an\xE1lise anima\xE7\xE3o aut\xF4nomos biol\xF3gicas cibern\xE9tica ci\xEAncia ci\xEAncias com\xE9rcio computa\xE7\xE3o comunica\xE7\xE3o cont\xE1beis contempor\xE2nea conte\xFAdo cosm\xE9tica econ\xF4micas educa\xE7\xE3o el\xE9trica energ\xE9tica est\xE9tica \xE9ticos farm\xE1cia f\xEDsica forma\xE7\xE3o gest\xE3o governan\xE7a gr\xE1fico hist\xF3ria humanos imobili\xE1rios informa\xE7\xE3o ingl\xEAs intelig\xEAncia investiga\xE7\xE3o jur\xEDdicos l\xEDngua log\xEDstica manh\xE3 maracan\xE3 matem\xE1tica mec\xE2nica media\xE7\xE3o m\xEDdias neg\xF3cios nutri\xE7\xE3o pedag\xF3gica per\xEDcia pol\xEDticas portu\xE1ria portuguesa produ\xE7\xE3o p\xFAblica qu\xEDmica rela\xE7\xF5es seguran\xE7a servi\xE7o servi\xE7os terap\xEAuticas tr\xE2nsito transi\xE7\xE3o tecn\xF3logo tecnologias tecnologia".split(" ").map((w) => [stripAccents(w).toLowerCase(), w])
 );
-var KEEP_UPPER = /* @__PURE__ */ new Set(["ia", "ti", "ead", "rj", "r9", "ux", "ui"]);
+var KEEP_UPPER = /* @__PURE__ */ new Set(["ia", "ti", "ead", "rj", "r9", "ux", "ui", "ii", "iii"]);
 var LOWER_WORDS = /* @__PURE__ */ new Set(["de", "da", "do", "das", "dos", "e", "em", "para", "a", "o", "com", "no", "na", "ao"]);
-var titleCase = (value) => value.toLowerCase().split(/(\s+|-|&|\/)/).map((w, i) => {
-  if (!w.trim() || /^(\s+|-|&|\/)$/.test(w)) return w;
+var titleCase = (value) => value.toLowerCase().split(/(\s+|-|&|\/|\(|\))/).map((w, i) => {
+  if (!w.trim() || /^(\s+|-|&|\/|\(|\))$/.test(w)) return w;
   if (KEEP_UPPER.has(w)) return w.toUpperCase();
   if (i > 0 && LOWER_WORDS.has(w)) return w;
   const word = ACCENTED_WORDS[stripAccents(w)] ?? w;
@@ -297,13 +297,47 @@ var renderTemplate = (template, vars) => {
 };
 var renderMessage = (template, quote, ctx = {}) => renderTemplate(template || DEFAULT_MESSAGE_TEMPLATE, messageVariables(quote, ctx));
 
+// src/lib/priceUnits.ts
+var AREA_CAMPUSES = [
+  { unit: "COPACABANA - DORIVAL CAYMMI", name: "COPACABANA - DORIVAL CAYMMI", label: "Copacabana" },
+  { unit: "COPACABANA - DORIVAL CAYMMI", name: "POLO COPACABANA - RIO DE JANEIRO - RJ", label: "Copacabana" },
+  { unit: "RECREIO", name: "RECREIO", label: "Recreio" },
+  { unit: "RECREIO", name: "POLO BARRA WORLD - RECREIO - RJ", label: "Recreio (Barra World)" },
+  { unit: "BARRA DA TIJUCA - TOM JOBIM", name: "BARRA DA TIJUCA - TOM JOBIM", label: "Barra (Tom Jobim)" },
+  { unit: "BARRA DA TIJUCA - TOM JOBIM", name: "POLO TOM JOBIM - BARRA DA TIJUCA - RJ", label: "Barra (Tom Jobim)" },
+  { unit: "BARRA DA TIJUCA - TOM JOBIM", name: "POLO GERAL AO VIVO", label: "Geral ao Vivo" },
+  { unit: "R9 - TAQUARA", name: "R9 - TAQUARA", label: "Taquara (R9)", taquara: true },
+  { unit: "R9 - TAQUARA", name: "POLO R9 - TAQUARA - RJ", label: "Taquara (R9)", taquara: true },
+  { unit: "CAMPO GRANDE RJ", name: "CAMPO GRANDE (RJ)", label: "Campo Grande" },
+  { unit: "CAMPO GRANDE RJ", name: "POLO WEST SHOPPING - CAMPO GRANDE - RJ", label: "Campo Grande (West)" },
+  { unit: "MARACANA", name: "MARACANA", label: "Maracan\xE3" },
+  { unit: "MARACANA", name: "POLO MARACANA - RIO DE JANEIRO - RJ", label: "Maracan\xE3" },
+  { unit: "SULACAP", name: "SULACAP", label: "Sulacap" },
+  { unit: "SULACAP", name: "POLO SULACAP - RIO DE JANEIRO - RJ", label: "Sulacap" },
+  { unit: "SANTA CRUZ", name: "SANTA CRUZ", label: "Santa Cruz" },
+  { unit: "SANTA CRUZ", name: "POLO SANTA CRUZ - RIO DE JANEIRO - RJ", label: "Santa Cruz" },
+  { unit: "BARRA III - VARGEM PEQUENA", name: "BARRA III - VARGEM PEQUENA", label: "Vargem Pequena" },
+  { unit: "BARRA III - VARGEM PEQUENA", name: "POLO VARGEM PEQUENA - RIO DE JANEIRO - RJ", label: "Vargem Pequena" },
+  { unit: "ANGRA DOS REIS", name: "ANGRA DOS REIS", label: "Angra dos Reis" },
+  { unit: "ANGRA DOS REIS", name: "POLO JACUECANGA I - ANGRA DOS REIS - RJ", label: "Angra (Jacuecanga)" },
+  { unit: "CENTRO I - PRESIDENTE VARGAS", name: "CENTRO I - PRESIDENTE VARGAS", label: "Centro (Pres. Vargas)" },
+  { unit: "CENTRO I - PRESIDENTE VARGAS", name: "POLO CENTRO I - RIO DE JANEIRO - RJ", label: "Centro I" }
+];
+var campusKey = (value) => stripAccents(value).toUpperCase().replace(/[^A-Z0-9�]+/g, " ").trim();
+var BY_KEY = new Map(AREA_CAMPUSES.map((c) => [campusKey(c.name), c]));
+var BY_NAME = new Map(AREA_CAMPUSES.map((c) => [c.name, c]));
+var campusLabel = (campus) => BY_NAME.get(campus)?.label ?? null;
+
 // src/lib/whatsappBot.ts
 var LIST_MAX = 10;
 var COMPARE = 4;
 var PAGE_SIZE = 9;
 var cut = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
 var normalize2 = (v) => stripAccents(v).replace(/\s+/g, " ").trim().toUpperCase();
-var tableTag = (table) => table.id.replace(/[^a-z0-9]/gi, "").slice(0, 8) || "x";
+var tableTag = (table) => {
+  const tag = table.id.replace(/[^a-z0-9]/gi, "").slice(0, 8) || "x";
+  return table.scope === "area" ? `u${tag.slice(1)}` : tag;
+};
 var EXTRA_NAME_MAX = 40;
 var cleanExtraName = (name) => cut(name.replace(/[:\r\n]+/g, " ").replace(/\s+/g, " ").trim(), EXTRA_NAME_MAX);
 var encodeExtra = (extra) => {
@@ -382,7 +416,8 @@ var decodeState = (table, id) => {
 };
 var WELCOME = "\u{1F44B} Ol\xE1! Eu sou o bot de pre\xE7os do *R9*.\n\nDigite o *nome do curso* (ou parte dele) e eu te passo os valores.\nEx.: _direito_, _adm_, _an\xE1lise de sistemas_";
 var NEW_QUERY_BUTTON = { id: "novo", title: "\u{1F504} Nova consulta" };
-var welcome = () => [{ kind: "text", body: WELCOME }];
+var AREA_WELCOME = "\u{1F44B} Ol\xE1! Eu sou o *R9Hub*, o bot de pre\xE7os da Est\xE1cio.\n\nDigite o *nome do curso* (ou parte dele) e eu te passo os valores.\nEx.: _direito_, _adm_, _an\xE1lise de sistemas_";
+var welcomeFor = (table) => [{ kind: "text", body: table.scope === "area" ? AREA_WELCOME : WELCOME }];
 var courseList = (table, query, page) => {
   const courses = optionsFor(table.offers, {}).courses;
   const found = searchCourses(courses, query);
@@ -452,10 +487,20 @@ Tem *bolsa extra*? (desconto a mais, sobre o valor da oferta)`,
     { id: TYPE_EXTRA_PREFIX + encodeState(table, { sel, pl: -1 }), title: "\u270F\uFE0F Digitar % e nome" }
   ]
 });
-var nextStep = (table, raw) => {
+var CAMPUS_PAGE_PREFIX = "u:";
+var pagedChoice = (body, button, options, page, pageId) => {
+  if (options.length <= LIST_MAX) return choice(body, button, options);
+  const pages = Math.ceil(options.length / PAGE_SIZE);
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const slice = options.slice(p * PAGE_SIZE, p * PAGE_SIZE + PAGE_SIZE);
+  const left = options.length - (p + 1) * PAGE_SIZE;
+  const more = left > 0 ? { id: pageId(p + 1), title: "Ver mais unidades \u27A1\uFE0F", description: `Mais ${left} op\xE7\xE3o(\xF5es)` } : { id: pageId(0), title: "\u2B05\uFE0F Voltar ao come\xE7o", description: "Primeiras op\xE7\xF5es da lista" };
+  return choice(body, button, [...slice, more]);
+};
+var nextStep = (table, raw, campusPage = 0) => {
   const { offers } = table;
   const sel = normalizeSelection(offers, raw.sel);
-  if (!sel.course) return welcome();
+  if (!sel.course) return welcomeFor(table);
   const st = { sel, extra: raw.extra, pl: raw.pl };
   const opts = optionsFor(offers, sel);
   const top = header(sel);
@@ -475,9 +520,16 @@ Qual *modalidade*?`,
     )];
   }
   if (!sel.campus) {
-    return [choice(`${top}
+    const area = table.scope === "area";
+    const options = opts.campuses.map((v) => {
+      const label = area ? campusLabel(v) : null;
+      return opt({ campus: v }, label ?? titleCase(v), label ? titleCase(v) : void 0);
+    });
+    if (area) options.sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
+    const here = encodeState(table, { sel, pl: -1 });
+    return [pagedChoice(`${top}
 
-Qual *unidade*?`, "Escolher unidade", opts.campuses.map((v) => opt({ campus: v }, titleCase(v))))];
+Qual *unidade*?`, "Escolher unidade", options, campusPage, (n) => `${CAMPUS_PAGE_PREFIX}${n}:${here}`)];
   }
   if (raw.sel.ingress === void 0 && opts.ingresses.length > 1) {
     return [choice(
@@ -547,7 +599,7 @@ function replyTo(input, table, pending = null) {
   if (!table || !table.offers.length) {
     return { messages: [{ kind: "text", body: "A tabela de pre\xE7os ainda n\xE3o foi carregada. Tente de novo mais tarde. \u{1F64F}" }] };
   }
-  if (input.type === "other") return { messages: welcome() };
+  if (input.type === "other") return { messages: welcomeFor(table) };
   if (input.type === "text") {
     const text = input.text.trim();
     const norm = normalize2(text).replace(/[!?.,]/g, "").trim();
@@ -561,14 +613,20 @@ function replyTo(input, table, pending = null) {
       }
     }
     const after = pending ? null : void 0;
-    if (!norm || GREETINGS.has(norm) || norm.length < 2) return { messages: welcome(), pending: after };
+    if (!norm || GREETINGS.has(norm) || norm.length < 2) return { messages: welcomeFor(table), pending: after };
     return { messages: courseList(table, text, 0), pending: after };
   }
   const { id } = input;
-  if (id === NEW_QUERY_BUTTON.id) return { messages: welcome() };
+  if (id === NEW_QUERY_BUTTON.id) return { messages: welcomeFor(table) };
   if (id.startsWith("p:")) {
     const [, page, ...rest] = id.split(":");
     return { messages: courseList(table, rest.join(":"), Math.max(0, Number(page) || 0)) };
+  }
+  if (id.startsWith(CAMPUS_PAGE_PREFIX)) {
+    const [, page, ...rest] = id.split(":");
+    const st2 = decodeState(table, rest.join(":"));
+    if (!st2) return { messages: STALE };
+    return { messages: nextStep(table, st2, Math.max(0, Number(page) || 0)) };
   }
   if (id.startsWith(TYPE_EXTRA_PREFIX)) {
     const stateId = id.slice(TYPE_EXTRA_PREFIX.length);
@@ -587,8 +645,13 @@ function tableDateNotice(table) {
 // server/whatsappWebhook.ts
 var env = (name) => (process.env[name] || "").trim();
 var GRAPH_VERSION = () => env("WHATSAPP_GRAPH_VERSION") || "v23.0";
-var cache = null;
+var cache = /* @__PURE__ */ new Map();
 var CACHE_MS = 6e4;
+var scopeForNumber = (phoneNumberId) => {
+  const area = env("WHATSAPP_AREA_PHONE_NUMBER_ID");
+  return area && phoneNumberId === area ? "area" : "taquara";
+};
+var senderNumber = (scope) => scope === "area" ? env("WHATSAPP_AREA_PHONE_NUMBER_ID") : env("WHATSAPP_PHONE_NUMBER_ID");
 async function rpc(name, args = {}) {
   const url = cleanUrl(env("SUPABASE_URL") || DEFAULT_SUPABASE_URL);
   const key = env("SUPABASE_ANON_KEY") || DEFAULT_SUPABASE_ANON_KEY;
@@ -601,42 +664,56 @@ async function rpc(name, args = {}) {
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
-async function loadTable() {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.table;
-  const data = await rpc("bot_course_price_data");
+async function loadTable(scope) {
+  const hit = cache.get(scope);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.table;
+  let raw;
+  if (scope === "area") {
+    try {
+      raw = await rpc("bot_course_price_data_area");
+    } catch (err) {
+      console.error("[whatsapp] bot das unidades sem bot_course_price_data_area (rodou supabase/bot-unidades.sql?)", err);
+      raw = await rpc("bot_course_price_data");
+    }
+  } else {
+    raw = await rpc("bot_course_price_data");
+  }
+  const data = raw;
   const table = data && data.id && Array.isArray(data.offers) ? {
     id: String(data.id),
+    scope,
     offers: data.offers,
     template: typeof data.template === "string" ? data.template : null,
     uploaded_at: typeof data.uploaded_at === "string" ? data.uploaded_at : null,
     // Só vem depois de rodar supabase/textos-e-parcela-leve.sql; sem ele, R$ 79.
     parcelaLeveEntry: data.parcela_leve_entrada == null ? null : Number(data.parcela_leve_entrada)
   } : null;
-  cache = { table, at: Date.now() };
+  cache.set(scope, { table, at: Date.now() });
   return table;
 }
-var pendingKey = (phone, secret) => createHmac("sha256", secret).update(`pending:${phone}`).digest("hex");
-async function getPending(phone) {
+var scoped = (scope, phone) => scope === "area" ? `area:${phone}` : phone;
+var pendingKey = (phone, secret, scope = "taquara") => createHmac("sha256", secret).update(`pending:${scoped(scope, phone)}`).digest("hex");
+async function getPending(phone, scope) {
   try {
-    const value = await rpc("bot_pending_get", { p_key: pendingKey(phone, env("WHATSAPP_APP_SECRET")) });
+    const value = await rpc("bot_pending_get", { p_key: pendingKey(phone, env("WHATSAPP_APP_SECRET"), scope) });
     return typeof value === "string" && value ? value : null;
   } catch (err) {
     console.error("[whatsapp] n\xE3o consegui ler a espera da bolsa (rodou supabase/bot-whatsapp.sql?)", err);
     return null;
   }
 }
-async function setPending(phone, state) {
+async function setPending(phone, scope, state) {
   try {
-    await rpc("bot_pending_set", { p_key: pendingKey(phone, env("WHATSAPP_APP_SECRET")), p_state: state });
+    await rpc("bot_pending_set", { p_key: pendingKey(phone, env("WHATSAPP_APP_SECRET"), scope), p_state: state });
   } catch (err) {
     console.error("[whatsapp] n\xE3o consegui guardar a espera da bolsa (rodou supabase/bot-whatsapp.sql?)", err);
   }
 }
-var dayKey = (phone, secret) => createHmac("sha256", secret).update(`day:${phone}`).digest("hex");
+var dayKey = (phone, secret, scope = "taquara") => createHmac("sha256", secret).update(`day:${scoped(scope, phone)}`).digest("hex");
 var todaySP = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 var greetedToday = /* @__PURE__ */ new Map();
-async function firstReplyToday(phone) {
-  const key = dayKey(phone, env("WHATSAPP_APP_SECRET"));
+async function firstReplyToday(phone, scope) {
+  const key = dayKey(phone, env("WHATSAPP_APP_SECRET"), scope);
   const today = todaySP();
   if (greetedToday.get(key) === today) return false;
   try {
@@ -660,13 +737,14 @@ function extractMessages(payload) {
   const out = [];
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
+      const to = change.value?.metadata?.phone_number_id;
       for (const m of change.value?.messages ?? []) {
         let input = { type: "other" };
         if (m.type === "text" && m.text?.body) input = { type: "text", text: m.text.body };
         const replyId = m.interactive?.button_reply?.id || m.interactive?.list_reply?.id || m.button?.payload;
         if (m.type === "interactive" && replyId) input = { type: "reply", id: replyId };
         if (m.type === "button" && replyId) input = { type: "reply", id: replyId };
-        out.push({ from: m.from, id: m.id, input });
+        out.push({ from: m.from, id: m.id, input, to });
       }
     }
   }
@@ -699,8 +777,8 @@ function toGraphMessage(to, m) {
     }
   };
 }
-async function send(to, messages) {
-  const url = `https://graph.facebook.com/${GRAPH_VERSION()}/${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`;
+async function send(scope, to, messages) {
+  const url = `https://graph.facebook.com/${GRAPH_VERSION()}/${senderNumber(scope)}/messages`;
   for (const m of messages) {
     const res = await fetch(url, {
       method: "POST",
@@ -737,22 +815,30 @@ async function POST(request) {
   }
   const messages = extractMessages(payload).filter((m) => !seen.has(m.id));
   if (!messages.length) return new Response("OK", { status: 200 });
-  let table = null;
-  try {
-    table = await loadTable();
-  } catch (err) {
-    console.error("[whatsapp] n\xE3o consegui ler a tabela de pre\xE7os", err);
-  }
+  const tables = /* @__PURE__ */ new Map();
+  const tableFor = async (scope) => {
+    if (!tables.has(scope)) {
+      try {
+        tables.set(scope, await loadTable(scope));
+      } catch (err) {
+        console.error("[whatsapp] n\xE3o consegui ler a tabela de pre\xE7os", scope, err);
+        tables.set(scope, null);
+      }
+    }
+    return tables.get(scope) ?? null;
+  };
   for (const m of messages) {
     seen.add(m.id);
     if (seen.size > 2e3) seen.clear();
     try {
-      const pending = m.input.type === "text" && table ? await getPending(m.from) : null;
+      const scope = scopeForNumber(m.to);
+      const table = await tableFor(scope);
+      const pending = m.input.type === "text" && table ? await getPending(m.from, scope) : null;
       const reply = replyTo(m.input, table, pending);
-      if (reply.pending !== void 0 && (reply.pending !== null || pending !== null)) await setPending(m.from, reply.pending);
+      if (reply.pending !== void 0 && (reply.pending !== null || pending !== null)) await setPending(m.from, scope, reply.pending);
       const notice = tableDateNotice(table);
-      const out = notice && await firstReplyToday(m.from) ? [notice, ...reply.messages] : reply.messages;
-      await send(m.from, out);
+      const out = notice && await firstReplyToday(m.from, scope) ? [notice, ...reply.messages] : reply.messages;
+      await send(scope, m.from, out);
     } catch (err) {
       console.error("[whatsapp] erro ao responder", m.from.slice(-4), err);
     }
@@ -765,6 +851,7 @@ export {
   dayKey,
   extractMessages,
   pendingKey,
+  scopeForNumber,
   toGraphMessage,
   validSignature
 };

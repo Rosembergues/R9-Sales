@@ -33,6 +33,8 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 24 | `textos-e-parcela-leve.sql` | Valor da Parcela Leve (`course_price_settings.parcela_leve_entrada`, padrão R$ 79) também para o bot: nova versão de `bot_course_price_data()`. Os textos editáveis do Fechamento Diário e do Bom Dia usam `app_settings` e não precisam de tabela nova. Depois dos passos 16 e 23. |
 | 25 | `tarefas-prioridades.sql` | Prioridades das tarefas (`tarefas_prioridades`: nome, cor, ordem, padrão), editadas em Configurações → Prioridades das Tarefas, e a função `salvar_prioridades_tarefas` (renomear leva as tarefas junto; remover passa para a padrão). Já vem com Urgente, Alta (padrão), Média e Baixa. Depois do passo 6. |
 | 26 | `promessas-pagamento.sql` | Promessas de Pagamento (`payment_promises`): candidatos que ficaram de pagar, com o dia prometido, em Vendas → Promessas de Pagamento. Convertida em venda, guarda o id da venda. Todos os autorizados veem e convertem em venda (`converter_promessa_pagamento`); editar, desistir e excluir: o consultor, quem cadastrou ou admin. Depois do passo 5. |
+| 27 | `bot-unidades.sql` | Bot de WhatsApp das unidades da área (segundo número): coluna `course_price_tables.area_offers` (todas as unidades da lista de `src/lib/priceUnits.ts`; `offers` continua só com Taquara) e a função `bot_course_price_data_area()`. Depois dos passos 16 e 24. |
+| 28 | `duracao-cursos.sql` | Lista de duração dos cursos (`course_price_settings.course_durations`) para a Parcela Leve quando a TD vem sem a coluna DURACAO. Carga inicial: só a duração da TD.03 de 10/12/2026. Toda TD publicada com DURACAO substitui o que trouxer. Depois do passo 15. |
 
 Limpezas únicas, só para o banco em produção (não precisam rodar num banco novo):
 

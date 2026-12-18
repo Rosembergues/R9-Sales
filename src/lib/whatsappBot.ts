@@ -23,6 +23,7 @@ import {
   searchCourses,
   titleCase,
 } from './coursePrices';
+import { campusLabel } from './priceUnits';
 import { stripAccents } from './text';
 
 /**
@@ -37,8 +38,13 @@ import { stripAccents } from './text';
  * (título ≤ 24, descrição ≤ 72), corpo de mensagem interativa ≤ 1024 e texto ≤ 4096.
  */
 
+/** Qual bot: o do R9 (só Taquara, número de sempre) ou o das unidades da área (segundo número). */
+export type BotScope = 'taquara' | 'area';
+
 export interface BotTable {
   id: string;
+  /** Vazio = bot do R9. */
+  scope?: BotScope;
   offers: CourseOffer[];
   /** Modelo do texto da equipe (course_price_settings); vazio = padrão. */
   template?: string | null;
@@ -66,7 +72,11 @@ const PAGE_SIZE = 9; // 9 cursos + "Ver mais"
 const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 const normalize = (v: string) => stripAccents(v).replace(/\s+/g, ' ').trim().toUpperCase();
 
-const tableTag = (table: BotTable) => table.id.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'x';
+/** Marca da tabela nos IDs. A do bot das unidades é outra: um botão de um bot não vale no outro. */
+const tableTag = (table: BotTable) => {
+  const tag = table.id.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'x';
+  return table.scope === 'area' ? `u${tag.slice(1)}` : tag;
+};
 
 // ---------------------------------------------------------------------------
 // Estado no ID
@@ -183,7 +193,9 @@ const WELCOME = '👋 Olá! Eu sou o bot de preços do *R9*.\n\nDigite o *nome d
 
 const NEW_QUERY_BUTTON = { id: 'novo', title: '🔄 Nova consulta' };
 
-const welcome = (): Outgoing[] => [{ kind: 'text', body: WELCOME }];
+const AREA_WELCOME = '👋 Olá! Eu sou o *R9Hub*, o bot de preços da Estácio.\n\nDigite o *nome do curso* (ou parte dele) e eu te passo os valores.\nEx.: _direito_, _adm_, _análise de sistemas_';
+
+const welcomeFor = (table: BotTable): Outgoing[] => [{ kind: 'text', body: table.scope === 'area' ? AREA_WELCOME : WELCOME }];
 
 /** Lista de cursos para a busca, com paginação ("Ver mais"). */
 const courseList = (table: BotTable, query: string, page: number): Outgoing[] => {
@@ -272,11 +284,36 @@ Tem *bolsa extra*? (desconto a mais, sobre o valor da oferta)`,
   ],
 });
 
+/** Prefixo da página seguinte da lista de unidades: "u:<página>:<estado>". */
+const CAMPUS_PAGE_PREFIX = 'u:';
+
+/**
+ * Lista com mais de 10 opções, em páginas: 9 opções + "Ver mais"; a última volta ao começo.
+ * `pageId(n)` = ID do item que abre a página n.
+ */
+const pagedChoice = (
+  body: string,
+  button: string,
+  options: Array<{ id: string; title: string; description?: string }>,
+  page: number,
+  pageId: (page: number) => string,
+): Outgoing => {
+  if (options.length <= LIST_MAX) return choice(body, button, options);
+  const pages = Math.ceil(options.length / PAGE_SIZE);
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const slice = options.slice(p * PAGE_SIZE, p * PAGE_SIZE + PAGE_SIZE);
+  const left = options.length - (p + 1) * PAGE_SIZE;
+  const more = left > 0
+    ? { id: pageId(p + 1), title: 'Ver mais unidades ➡️', description: `Mais ${left} opção(ões)` }
+    : { id: pageId(0), title: '⬅️ Voltar ao começo', description: 'Primeiras opções da lista' };
+  return choice(body, button, [...slice, more]);
+};
+
 /** Pergunta o próximo item que falta (os que só têm uma opção já vêm marcados). */
-const nextStep = (table: BotTable, raw: State): Outgoing[] => {
+const nextStep = (table: BotTable, raw: State, campusPage = 0): Outgoing[] => {
   const { offers } = table;
   const sel = normalizeSelection(offers, raw.sel);
-  if (!sel.course) return welcome();
+  if (!sel.course) return welcomeFor(table);
   const st: State = { sel, extra: raw.extra, pl: raw.pl };
   const opts = optionsFor(offers, sel);
   const top = header(sel);
@@ -291,7 +328,15 @@ const nextStep = (table: BotTable, raw: State): Outgoing[] => {
       opts.modalities.map(v => opt({ modality: v }, v === 'EAD' ? 'EAD' : titleCase(v))))];
   }
   if (!sel.campus) {
-    return [choice(`${top}\n\nQual *unidade*?`, 'Escolher unidade', opts.campuses.map(v => opt({ campus: v }, titleCase(v))))];
+    // Bot das unidades: nome curto da unidade no título e o nome do campus/polo embaixo.
+    const area = table.scope === 'area';
+    const options = opts.campuses.map(v => {
+      const label = area ? campusLabel(v) : null;
+      return opt({ campus: v }, label ?? titleCase(v), label ? titleCase(v) : undefined);
+    });
+    if (area) options.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    const here = encodeState(table, { sel, pl: -1 });
+    return [pagedChoice(`${top}\n\nQual *unidade*?`, 'Escolher unidade', options, campusPage, n => `${CAMPUS_PAGE_PREFIX}${n}:${here}`)];
   }
   // Forma de ingresso: normalizeSelection começa em Simplificado; aqui o vendedor confirma.
   if (raw.sel.ingress === undefined && opts.ingresses.length > 1) {
@@ -382,7 +427,7 @@ export function replyTo(input: Incoming, table: BotTable | null, pending: string
   if (!table || !table.offers.length) {
     return { messages: [{ kind: 'text', body: 'A tabela de preços ainda não foi carregada. Tente de novo mais tarde. 🙏' }] };
   }
-  if (input.type === 'other') return { messages: welcome() };
+  if (input.type === 'other') return { messages: welcomeFor(table) };
 
   if (input.type === 'text') {
     const text = input.text.trim();
@@ -398,16 +443,22 @@ export function replyTo(input: Incoming, table: BotTable | null, pending: string
       }
     }
     const after = pending ? null : undefined;
-    if (!norm || GREETINGS.has(norm) || norm.length < 2) return { messages: welcome(), pending: after };
+    if (!norm || GREETINGS.has(norm) || norm.length < 2) return { messages: welcomeFor(table), pending: after };
     return { messages: courseList(table, text, 0), pending: after };
   }
 
   // Resposta de botão ou lista
   const { id } = input;
-  if (id === NEW_QUERY_BUTTON.id) return { messages: welcome() };
+  if (id === NEW_QUERY_BUTTON.id) return { messages: welcomeFor(table) };
   if (id.startsWith('p:')) {
     const [, page, ...rest] = id.split(':');
     return { messages: courseList(table, rest.join(':'), Math.max(0, Number(page) || 0)) };
+  }
+  if (id.startsWith(CAMPUS_PAGE_PREFIX)) {
+    const [, page, ...rest] = id.split(':');
+    const st = decodeState(table, rest.join(':'));
+    if (!st) return { messages: STALE };
+    return { messages: nextStep(table, st, Math.max(0, Number(page) || 0)) };
   }
   if (id.startsWith(TYPE_EXTRA_PREFIX)) {
     const stateId = id.slice(TYPE_EXTRA_PREFIX.length);

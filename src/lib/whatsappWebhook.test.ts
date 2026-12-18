@@ -86,3 +86,21 @@ test('código do dia: sem o número dentro e diferente do código da espera', ()
   assert.notEqual(d, pendingKey('5521999990000', 's3cret'));
   assert.ok(!d.includes('999990000'));
 });
+
+test('número que recebeu a mensagem escolhe o bot', async () => {
+  const { scopeForNumber } = await import('../../server/whatsappWebhook');
+  const payload = { entry: [{ changes: [{ value: { metadata: { phone_number_id: '222' }, messages: [{ from: '5521', id: 'x1', type: 'text', text: { body: 'oi' } }] } }] }] };
+  assert.equal(extractMessages(payload)[0].to, '222');
+  process.env.WHATSAPP_AREA_PHONE_NUMBER_ID = '222';
+  assert.equal(scopeForNumber('222'), 'area');
+  assert.equal(scopeForNumber('111'), 'taquara');
+  assert.equal(scopeForNumber(undefined), 'taquara');
+  process.env.WHATSAPP_AREA_PHONE_NUMBER_ID = '';
+  assert.equal(scopeForNumber('222'), 'taquara');
+});
+
+test('espera e dia do bot das unidades têm chave própria; a do R9 não muda', () => {
+  assert.equal(pendingKey('5521999990000', 's3cret'), pendingKey('5521999990000', 's3cret', 'taquara'));
+  assert.notEqual(pendingKey('5521999990000', 's3cret', 'area'), pendingKey('5521999990000', 's3cret'));
+  assert.notEqual(dayKey('5521999990000', 's3cret', 'area'), dayKey('5521999990000', 's3cret'));
+});
