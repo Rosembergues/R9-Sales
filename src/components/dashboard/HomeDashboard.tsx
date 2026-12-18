@@ -143,12 +143,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   );
 
   const modalityGoals = useMemo(() => MODALITY_GOALS.map(({ group, label }) => {
-    const dailyRows = importedGoals.points.filter(point => point.group === group && point.date === todayKey);
-    const targetRow = dailyRows.find(point => point.target !== null);
+    // Ciclos que se sobrepõem (ex.: 2026.4 encerrando e 2027.1 começando) somam
+    // juntos, como no "Meta do dia" acima. Pegar só a primeira linha deixava o
+    // 0 do ciclo que acabou no lugar da meta do ciclo novo.
+    const comMeta = importedGoals.points.filter(point => point.group === group && point.date === todayKey && point.target !== null);
     const count = todaySales.filter(sale =>
       saleGoalGroup(sale.custom_data?.main_product || sale.product_name, sale.custom_data?.modality) === group
     ).length;
-    const target = targetRow?.target ?? null;
+    const target = comMeta.length ? comMeta.reduce((s, point) => s + (point.target ?? 0), 0) : null;
     return {
       group,
       label,

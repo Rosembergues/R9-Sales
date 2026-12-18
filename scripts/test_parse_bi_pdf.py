@@ -77,6 +77,7 @@ class Funil(unittest.TestCase):
             "Funil Sava - Met. Pres.pdf": "graduacao_presencial",
             "Funil Sava - Met. Ao Vivo.pdf": "graduacao_aovivo",
             "Funil Sava - BU Digital.pdf": "graduacao_ead",
+            "Funil Sava - BU DIG 27.1.pdf": "graduacao_ead",
         }
         for nome, esperado in casos.items():
             with self.subTest(nome=nome):
@@ -158,6 +159,8 @@ class Ranking(unittest.TestCase):
     def test_filtro_ambiguo(self):
         texto = ranking("Multiple selections")
         self.assertEqual(parse_ranking_unidades_text(texto, "Ranking Unidades BU Digital.pdf").bu, "bu_digital")
+        self.assertEqual(parse_ranking_unidades_text(texto, "Rankings - BU DIG 27.1.pdf").bu, "bu_digital")
+        self.assertEqual(parse_ranking_unidades_text(texto, "Rankings - BU PRES 27.1.pdf").bu, "bu_presencial")
         self.assertEqual(parse_ranking_unidades_text(texto, "Ranking Unidades Presencial.pdf").bu, "bu_presencial")
         with self.assertRaises(ValueError):
             parse_ranking_unidades_text(texto, "Ranking Unidades.pdf")
@@ -218,6 +221,28 @@ class TabelasInteiras(unittest.TestCase):
         self.assertEqual((barra["aa"], barra["d7"], barra["meta"], barra["pp"]), (None, 4, None, 0))
         self.assertEqual((t["total"]["aa"], t["total"]["meta"], t["total"]["pct_meta"]), (1332, 1098, 92.1))
         self.assertNotIn("rkn", t["total"])
+
+    def test_ranking_sem_meta_em_nenhuma_linha_usa_o_cabecalho(self):
+        # "Rankings - BU DIG 27.1" de 18/12: periodo novo, META vazia em todas
+        # as linhas. Posicoes reais do PDF (borda direita de cada palavra).
+        cab = [(64, 173, "UNIDADE"), (992, 1042, "RKN"), (1140, 1173, "AA"), (1308, 1349, "D-7"),
+               (1496, 1554, "REAL"), (1681, 1728, "VAR"), (1734, 1776, "D-7"), (1902, 1967, "META"),
+               (2051, 2072, "%"), (2079, 2151, "ATING"), (2158, 2192, "AA"), (2218, 2239, "%"),
+               (2245, 2318, "ATING"), (2325, 2390, "META"), (2397, 2438, "D-7"), (2476, 2497, "%"),
+               (2504, 2576, "ATING"), (2583, 2648, "META"), (2704, 2733, "PP")]
+        w = [{"text": txt, "top": 100, "x0": x0, "x1": x1} for x0, x1, txt in cab] + palavras([
+            (120, [(110, "R9"), (120, "-"), (170, "TAQUARA"), (1043, "4"), (1169, "19"), (1335, "3"), (1538, "14"),
+                   (1741, "11"), (2153, "73.7%"), (2353, "0.0%"), (2588, "0.0%"), (2734, "0.0")]),
+            (130, [(60, "Total"), (1177, "163"), (1342, "55"), (1546, "125"), (1742, "70"), (2156, "76.7%"),
+                   (2355, "0.0%"), (2590, "0.0%"), (2736, "0.0")]),
+        ])
+        t = parse_ranking_tabela_words(w, "x.pdf")
+        r9 = t["rows"][0]
+        self.assertEqual((r9["unidade"], r9["rkn"], r9["aa"], r9["real"], r9["var_d7"], r9["meta"]),
+                         ("R9 - TAQUARA", 4, 19, 14, 11, None))
+        self.assertEqual((r9["pct_aa"], r9["pct_meta_d7"], r9["pct_meta"], r9["pp"]), (73.7, 0, 0, 0))
+        self.assertEqual((t["total"]["aa"], t["total"]["real"], t["total"]["meta"], t["total"]["pct_aa"]),
+                         (163, 125, None, 76.7))
 
     def test_cursos_do_tecnico(self):
         cols = [300, 340, 380, 420, 460, 500, 540, 580]

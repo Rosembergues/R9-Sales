@@ -91,6 +91,10 @@ def _unico(candidatos: set[str], nome: str, o_que: str) -> str:
     )
 
 
+# "digital" ou a sigla "DIG" dos assuntos novos ("Funil Sava - BU DIG 27.1",
+# "Rankings - BU DIG 27.1"), como palavra: nao pega "dig" no meio de outra.
+_DIG = r"\bdig"
+
 # "pres" que NAO faz parte de "semipresencial"/"semi-presencial"/"semi presencial".
 _PRES_SOZINHO = r"(?<!semi)(?<!semi-)(?<!semi )pres"
 
@@ -102,7 +106,7 @@ def _graduacao_pelo_nome(nome_arquivo: str) -> set[str]:
         achados.add("graduacao_aovivo")
     if "semi" in nome:
         achados.add("graduacao_semipresencial")
-    if "digital" in nome:
+    if re.search(_DIG, nome):
         achados.add("graduacao_ead")
     if re.search(_PRES_SOZINHO, nome):
         achados.add("graduacao_presencial")
@@ -291,7 +295,7 @@ def _bu_do_ranking(raw_value: str, nome_arquivo: str) -> str:
     # Filtro ambiguo ("Multiple selections") -- cai pro nome do arquivo, se ele for claro.
     nome = Path(nome_arquivo).name.lower()
     achados = set()
-    if "digital" in nome:
+    if re.search(_DIG, nome):
         achados.add("bu_digital")
     if "presencial" in nome or re.search(_PRES_SOZINHO, nome):
         achados.add("bu_presencial")
@@ -387,15 +391,35 @@ def _separar_nome(linha: list[dict]) -> tuple[str, list[dict]]:
     return nome, [w for w in linha[i:] if _TOKEN_NUM.match(w["text"])]
 
 
-def _ler_tabela(linhas: list[list[dict]], ncols: int) -> list[tuple[str, list[str | None]]]:
+def _colunas_do_cabecalho(linha: list[dict], ncols: int, folga: float = 15.0) -> list[float] | None:
+    """Borda direita de cada titulo de coluna do cabecalho, sem o 1o (o do nome).
+    Palavras do mesmo titulo ("% ATING META D-7") ficam a menos de `folga` uma
+    da outra. None se nao der exatamente `ncols` titulos."""
+    grupos: list[list[dict]] = []
+    for w in sorted(linha, key=lambda w: w["x0"]):
+        if grupos and w["x0"] - grupos[-1][-1]["x1"] <= folga:
+            grupos[-1].append(w)
+        else:
+            grupos.append([w])
+    bordas = [g[-1]["x1"] for g in grupos[1:]]
+    return bordas if len(bordas) == ncols else None
+
+
+def _ler_tabela(linhas: list[list[dict]], ncols: int,
+                cabecalho: list[float] | None = None) -> list[tuple[str, list[str | None]]]:
     """Linhas da tabela como (nome, celulas). As colunas vem das linhas com
     todas as `ncols` celulas; nas outras, cada numero vai para a coluna mais
-    proxima (pela borda direita: numeros sao alinhados a direita)."""
+    proxima (pela borda direita: numeros sao alinhados a direita).
+    Sem nenhuma linha completa (ex.: periodo novo, sem META em nenhuma
+    unidade), as colunas vem do `cabecalho` (ver _colunas_do_cabecalho)."""
     partes = [_separar_nome(ln) for ln in linhas]
     completas = [nums for _, nums in partes if len(nums) == ncols]
-    if not completas:
+    if completas:
+        centros = [sum(n[i]["x1"] for n in completas) / len(completas) for i in range(ncols)]
+    elif cabecalho is not None and len(cabecalho) == ncols:
+        centros = list(cabecalho)
+    else:
         raise ValueError("nenhuma linha completa para achar as colunas")
-    centros = [sum(n[i]["x1"] for n in completas) / len(completas) for i in range(ncols)]
     saida: list[tuple[str, list[str | None]]] = []
     for nome, nums in partes:
         if not nome and not nums:
@@ -434,7 +458,8 @@ def parse_ranking_tabela_words(words: list[dict], nome_arquivo: str) -> dict:
 
     rows: list[dict] = []
     total: dict | None = None
-    for nome, celulas in _ler_tabela(corpo, len(RANKING_COLUNAS)):
+    cabecalho = _colunas_do_cabecalho(linhas[ini], len(RANKING_COLUNAS))
+    for nome, celulas in _ler_tabela(corpo, len(RANKING_COLUNAS), cabecalho):
         valores = {c: _num_celula(v) for c, v in zip(RANKING_COLUNAS, celulas)}
         if nome.lower() == "total":
             valores.pop("rkn")

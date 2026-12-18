@@ -79,6 +79,13 @@ Mesmo app **R9 Hub**, mesma conta do WhatsApp e mesmo webhook. Não precisa de a
 4. **Vercel:** acrescente `WHATSAPP_AREA_PHONE_NUMBER_ID` = o ID do passo 3 e faça **Redeploy**. As outras variáveis ficam como estão.
 5. **Testar:** mande **oi** para o número novo. Ele responde "Eu sou o *R9Hub*...". Mande **oi** para o número antigo: continua o bot do R9, só com Taquara.
 
+**Ligado em 18/12/2026:** +55 21 95928-2452, ID `1566931566495728`, na conta `1042471602204908` (Estácio Taquara 2), a mesma do número do R9.
+
+**Erro #10 "Viewer cannot access the provided Paid Message Account":** o número foi parar numa "conta de mensagens" nova, separada. Ela fica sem forma de pagamento e o token não a enxerga. Atribuir ativos e gerar token novo não resolveram. A solução que funcionou:
+1. Excluir o número dessa conta no Gerenciador do WhatsApp.
+2. No Graph API Explorer, com o token do usuário do sistema e o método **POST**, chamar `{id_da_conta}/phone_numbers` com os parâmetros `cc` = 55, `phone_number` e `verified_name`.
+3. Em seguida, chamar `{id_novo}/request_code` (`code_method` = SMS, `language` = pt_BR), `{id_novo}/verify_code` (`code`) e `{id_novo}/register` (`messaging_product` = whatsapp e `pin`).
+
 Se o número novo ficar numa **outra** conta do WhatsApp (outro portfólio), essa conta também precisa do `POST {id_da_conta}/subscribed_apps`. O token do usuário do sistema também precisa de acesso a ela.
 
 ## Custos
