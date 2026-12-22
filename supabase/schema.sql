@@ -119,7 +119,7 @@ create table if not exists public.sales (
   sale_date timestamp with time zone default timezone('utc'::text, now()),
   campaign_id text,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null default timezone('utc'::text, now()),
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
   -- Colunas complementares opcionais para compatibilidade total
   seller_id text,
   collaborator_id text,
@@ -548,7 +548,7 @@ create policy "Authenticated users can delete tags_bucket" on public.tags_bucket
 
 -- 8. Planner: tabela principal de tarefas
 create table if not exists public.tarefas (
-  id text primary key,
+  id uuid primary key default gen_random_uuid(),
   titulo text not null,
   descricao text default '',
   prioridade text default 'Alta',

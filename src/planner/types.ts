@@ -125,13 +125,3 @@ export interface PlannerAuthUser {
   email?: string;
   user_metadata?: { full_name?: string; nome?: string; name?: string };
 }
-
-/** Aviso de mudança numa tarefa, enviado entre abas/pessoas pelo canal de tempo real. */
-export interface TaskMutationEvent {
-  payload?: {
-    action: 'created' | 'updated' | 'deleted' | 'form_submitted';
-    taskId?: string;
-    task?: Task | null;
-    timestamp?: number;
-  };
-}

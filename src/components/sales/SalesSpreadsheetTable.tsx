@@ -11,7 +11,7 @@ import { ALL_FDI, ALL_MODALITIES, ALL_SHIFTS, MAIN_PRODUCTS, REQUIRED_FIELD_LABE
 import { SalesQueryFilters, SalesSortField } from '../../lib/salesQuery';
 import { fdiStyle } from '../../lib/saleStyles';
 import { toLocalIso } from '../../lib/dates';
-import { downloadCsv } from '../../lib/download';
+import { csvCell, downloadCsv } from '../../lib/download';
 
 type SalesPeriod = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'custom';
 
@@ -227,7 +227,7 @@ export const SalesSpreadsheetTable: React.FC<SalesSpreadsheetTableProps> = ({ on
     const { data, error } = await fetchAllFilteredSales(filters, sortField, sortDirection);
     setIsExporting(false);
     if (error) { setPageError(error); return; }
-    const q = (v: string | null) => `"${(v ?? 'Falta preencher').replace(/"/g, '""')}"`;
+    const q = (v: string | null) => csvCell(v ?? 'Falta preencher');
     const header = ['Consultor', 'Oportunidade', 'Aluno', 'Data', 'Produto', 'FDI', 'Modalidade', 'Turno', 'Parcela Leve', 'Bolsa Convênio', 'Empresa', 'Observação'];
     const lines = data.map(rowOf).map(r => [
       q(r.collaborator), q(r.opportunity), q(r.candidate), q(r.date), q(r.product), q(r.fdi), q(r.modality), q(r.shift),

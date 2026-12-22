@@ -25,7 +25,7 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 16 | `bot-whatsapp.sql` | Função `bot_course_price_data()` que entrega ao bot de WhatsApp só a tabela de preços ativa e o modelo do texto. Rode depois do passo 15. |
 | 17 | `desempenho-funil.sql` | Etapas do funil por dia (`official_funnel_snapshots`: INSC, M.FIN, M.ACAD), a única gravação do funil, e a antiga tabela de data limite (`academic_period_deadlines`, substituída no passo 22). Quadros oficiais da Home, Desempenho, Bom Dia e Relatório Semanal. Depois do passo 12. |
 | 18 | `relatorio-semanal-sistema.sql` | Etapa FIN. DOC do técnico e as tabelas inteiras dos relatórios (`bi_report_details`: ranking de unidades e cursos do técnico) para o Relatório Semanal. Depois do passo 17. |
-| 19 | `login-avisos.sql` | Deixa o login diferenciar "e-mail não encontrado" de "senha incorreta" (só para os domínios aceitos no cadastro). |
+| 19 | `login-avisos.sql` | **Não rodar mais.** Revelava a qualquer visitante se um e-mail tem conta; o passo 31 remove essa função e o login mostra um aviso único. |
 | 20 | `tarefas-salvar-envios.sql` | Função `update_task_with_submissions` usada ao salvar uma tarefa do Planejamento. Depois do passo 6. |
 | 21 | `vendas-consultor-bloqueado.sql` | Venda nova não pode ir para consultor bloqueado ou aguardando autorização. |
 | 22 | `periodos-academicos.sql` | Cadastro de períodos acadêmicos (`academic_periods`: código, data limite, em captação/encerrado), editado em Configurações → Períodos Acadêmicos. Copia as datas de `academic_period_deadlines` (que deixa de ser usada), cadastra os períodos que já têm dados e liga o gatilho que cadastra sozinho período novo das importações. Depois do passo 17. |
@@ -37,6 +37,7 @@ Todos podem ser rodados mais de uma vez sem estragar nada, exceto quando o próp
 | 28 | `duracao-cursos.sql` | Lista de duração dos cursos (`course_price_settings.course_durations`) para a Parcela Leve quando a TD vem sem a coluna DURACAO. Carga inicial: só a duração da TD.03 de 10/12/2026. Toda TD publicada com DURACAO substitui o que trouxer. Depois do passo 15. |
 | 29 | `base-contatos.sql` | Menu **Base** (substitui a planilha CLASSIFICADOS do SharePoint): cadastro do candidato (`base_candidatos`), uploads (`base_importacoes`), base do dia com o consultor de cada candidato (`base_dia`), contatos/histórico (`base_contatos`), documentos pendentes do Gap de doc (`base_documentos`) e desistências a lançar no Salesforce (`base_desistencias`). Só admin publica a base (`publicar_base_do_dia`, tudo ou nada); cada consultor grava os seus contatos. Depois dos passos 5 e 26. |
 | 30 | `base-configuracoes.sql` | Libera `base_dia` para bases criadas em Configurações → Bases de Contato (a configuração fica em `app_settings.base_definicoes`) e cria `base_backups`: o .zip de cada dia da Base, guardado ao publicar o dia seguinte (só admin). Depois do passo 29. |
+| 31 | `seguranca.sql` | Reforço de segurança: tira do visitante sem login a permissão nas tabelas e em quase todas as funções, trava nome/e-mail/meta do próprio cadastro, exige autorização para gerar tarefas e limita as funções do bot. No fim mostra uma conferência em que tudo tem de dar 0. **Sempre o último**: rode de novo depois de qualquer SQL novo. |
 
 Limpezas únicas, só para o banco em produção (não precisam rodar num banco novo):
 
@@ -58,3 +59,5 @@ Conferência (só leitura, não muda nada):
 - Comece o arquivo com um cabeçalho dizendo o que ele faz e se pode rodar mais de uma vez.
 - Prefira `create ... if not exists`, `drop policy if exists` e `create or replace function` para o script poder ser repetido.
 - Rotinas chamadas pelo SQL Editor não têm `auth.uid()` (fica nulo); os gatilhos de proteção deixam essas passar.
+- **Segurança:** tabela nova precisa de RLS ligado e da política "Somente usuários autorizados". Função nova não fica mais aberta sozinha: dê `grant execute ... to authenticated` (ou `to anon`, só se for mesmo para visitante, e inclua o nome na lista de `seguranca.sql`).
+- Não use canal `broadcast` do Supabase para dados: ele não passa pelas regras do banco. Use `postgres_changes`.

@@ -3,14 +3,13 @@ import { Task, TeamMember, UserRole, TagBucket, TaskModel } from '../../types.ts
 import { taskModelService } from '../../services/taskModelService.ts';
 import { getWeekDates, getMonthGrid, formatISO } from '../../utils/dateUtils.ts';
 import { isUserAssignedToTask } from '../../utils/taskFilterUtils.ts';
-import { taskService, mapDbRowToTask, subscribeTaskMutations } from '../../services/taskService.ts';
+import { taskService, mapDbRowToTask } from '../../services/taskService.ts';
 import { toTeamMember } from '../../services/userService.ts';
 import { useAuth } from '../../../context/AuthContext';
 import { tagService } from '../../services/tagService.ts';
 import { supabase } from '../../../lib/supabase';
 import { PlannerProps, NavFilter } from './shared';
 import type { TaskDbRow } from '../../../lib/dbTypes';
-import type { TaskMutationEvent } from '../../types.ts';
 
 /** Dados do Planejamento: tarefas, cadastros, equipe e tags (com tempo real), filtros e datas do calendário. */
 export function usePlannerData(props: PlannerProps) {
@@ -168,42 +167,17 @@ export function usePlannerData(props: PlannerProps) {
       )
       .subscribe();
 
-    // 2. Canal Broadcast em tempo real para sincronização instantânea entre abas e usuários
-    const handleBroadcastEvent = (eventPayload: TaskMutationEvent) => {
-      const payload = eventPayload?.payload;
-      if (!payload) return;
+    // Não usar canal "broadcast" aqui: ele é aberto a quem tiver a chave pública e não passa
+    // pelas regras (RLS) do banco. O postgres_changes acima já entrega tudo só a quem pode ver.
 
-      if (payload.action === 'deleted' && payload.taskId) {
-        setTasks((prev) => prev.filter((t) => t.id !== payload.taskId));
-        setSelectedTask((curr) => (curr?.id === payload.taskId ? null : curr));
-      } else if (payload.task) {
-        const incomingTask = payload.task as Task;
-        setTasks((prev) => {
-          const exists = prev.some((t) => t.id === incomingTask.id);
-          if (exists) {
-            return prev.map((t) => (t.id === incomingTask.id ? incomingTask : t));
-          }
-          return [incomingTask, ...prev];
-        });
-        setSelectedTask((curr) =>
-          curr?.id === incomingTask.id ? incomingTask : curr
-        );
-      } else {
-        // Atualização com recarga em background
-        loadTasksFromSupabase(false);
-      }
-    };
-
-    const unsubscribeTaskMutations = subscribeTaskMutations(handleBroadcastEvent);
-
-    // 3. Heartbeat elástico de consistência (a cada 60s) apenas se a aba estiver ativa e visível
+    // 2. Heartbeat elástico de consistência (a cada 60s) apenas se a aba estiver ativa e visível
     const heartbeatInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         loadTasksFromSupabase(false);
       }
     }, 60000);
 
-    // 4. Atualização imediata ao focar na janela ou voltar para a aba
+    // 3. Atualização imediata ao focar na janela ou voltar para a aba
     const handleFocus = () => {
       loadTasksFromSupabase(false);
     };
@@ -217,8 +191,6 @@ export function usePlannerData(props: PlannerProps) {
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      // Remove apenas o listener desta tela; o canal compartilhado continua disponível para envios.
-      unsubscribeTaskMutations();
       supabase.removeChannel(postgresChannel);
       clearInterval(heartbeatInterval);
       window.removeEventListener('focus', handleFocus);

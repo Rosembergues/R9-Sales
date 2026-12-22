@@ -39,29 +39,14 @@ const NETWORK_ERROR_MESSAGE = 'Sem conexão com o servidor. Verifique sua intern
 
 /**
  * Transforma o erro do Supabase no login em um aviso claro para o usuário.
- * O Supabase responde "Invalid login credentials" tanto para e-mail inexistente
- * quanto para senha errada; para separar os dois casos consultamos a função
- * `email_cadastrado` (supabase/login-avisos.sql). Se ela não existir, cai no aviso genérico.
+ * E-mail inexistente e senha errada recebem o mesmo aviso.
  */
-async function loginErrorMessage(
-  error: { message?: string; code?: string; status?: number },
-  email: string,
-): Promise<string> {
+function loginErrorMessage(error: { message?: string; code?: string; status?: number }): string {
   const msg = error.message || '';
   const code = error.code || '';
 
   if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) {
-    try {
-      const { data, error: rpcError } = await supabase.rpc('email_cadastrado', { p_email: email });
-      if (!rpcError && data === false) {
-        return 'E-mail não encontrado. Confira o endereço ou crie uma conta em "Cadastre-se".';
-      }
-      if (!rpcError && data === true) {
-        return 'Senha incorreta. Tente de novo ou use "Esqueci minha senha".';
-      }
-    } catch {
-      // Sem a função no banco: segue para o aviso genérico.
-    }
+    // De propósito não diz qual dos dois está errado: revelaria quem tem conta no sistema.
     return 'E-mail ou senha incorretos. Verifique seus dados e tente de novo.';
   }
   if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) {
@@ -104,7 +89,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: authUserMeta.email || '',
         // Fallback seguro: o cargo só pode vir do perfil persistido no banco.
         role: 'seller',
-        avatar_url: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(authUserMeta.name || userId)}`,
+        avatar_url: '',
         created_at: new Date().toISOString(),
         status,
         phone: '',
@@ -321,7 +306,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (error) {
         console.error('❌ [Supabase Auth] Erro no signInWithPassword:', error.message, error);
-        return { success: false, error: await loginErrorMessage(error, email) };
+        return { success: false, error: loginErrorMessage(error) };
       }
 
       // Recupera os dados do perfil do usuário logado fazendo um select na tabela profiles filtrando pelo ID da sessão

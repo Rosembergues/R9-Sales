@@ -1,8 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import { Task, Priority, Recurrence, TaskStatus, CustomFormField, CustomFieldValue, TaskComment, UserTaskSubmission } from '../types.ts';
 import type { TaskCustomJson, TaskDbRow } from '../../lib/dbTypes';
-import type { RealtimeChannel } from '@supabase/supabase-js';
-import type { TaskMutationEvent } from '../types.ts';
 
 function normalizeDateOnly(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null;
@@ -16,11 +14,6 @@ function isValidUUID(val?: string | null): boolean {
   if (!val) return false;
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 }
-
-// Canal global de broadcast e assinantes da tela ativa do planejador.
-// O canal é compartilhado para envio, mas cada componente pode registrar/remover seu listener.
-let realtimeSyncChannel: RealtimeChannel | null = null;
-const taskMutationListeners = new Set<(eventPayload: TaskMutationEvent) => void>();
 
 // A coluna completed_by_admin não existe em public.tarefas no banco atual.
 // A rastreabilidade fica somente em campos_customizados para evitar consultas/escritas
@@ -56,60 +49,7 @@ async function persistTaskUpdate(
   if (!data) return { data: null, error: new Error('O Supabase não retornou a tarefa atualizada.') };
 
   const updatedTask = mapDbRowToTask(data);
-  broadcastTaskMutation('updated', updatedTask);
   return { data: updatedTask, error: null };
-}
-
-function getTaskSyncChannel() {
-  if (!realtimeSyncChannel) {
-    realtimeSyncChannel = supabase.channel('tarefas-planner-sync-hub', {
-      config: {
-        broadcast: { ack: false, self: false },
-      },
-    });
-    realtimeSyncChannel.on('broadcast', { event: 'task_mutation' }, (eventPayload: unknown) => {
-      taskMutationListeners.forEach((listener) => {
-        try {
-          listener(eventPayload as TaskMutationEvent);
-        } catch (err) {
-          console.error('Erro ao processar broadcast do planejador:', err);
-        }
-      });
-    });
-    realtimeSyncChannel.subscribe();
-  }
-  return realtimeSyncChannel;
-}
-
-/** Registra um listener da tela ativa sem deixar callbacks presos após desmontagem. */
-export function subscribeTaskMutations(listener: (eventPayload: TaskMutationEvent) => void): () => void {
-  taskMutationListeners.add(listener);
-  getTaskSyncChannel();
-  return () => {
-    taskMutationListeners.delete(listener);
-  };
-}
-
-function broadcastTaskMutation(
-  action: 'created' | 'updated' | 'deleted' | 'form_submitted',
-  taskOrId?: Task | string | null
-) {
-  try {
-    const channel = getTaskSyncChannel();
-    const payload = {
-      action,
-      taskId: typeof taskOrId === 'string' ? taskOrId : taskOrId?.id,
-      task: typeof taskOrId === 'object' ? taskOrId : null,
-      timestamp: Date.now(),
-    };
-    channel.send({
-      type: 'broadcast',
-      event: 'task_mutation',
-      payload,
-    });
-  } catch (err) {
-    console.warn('Erro ao emitir broadcast de sincronização de tarefa:', err);
-  }
 }
 
 /**
@@ -483,7 +423,6 @@ export const taskService = {
       if (error) {
         return { error };
       }
-      broadcastTaskMutation('updated', taskId);
       return { error: null };
     } catch (err) {
       return { error: err };
@@ -539,7 +478,6 @@ export const taskService = {
         updateError = error ?? new Error('O Supabase não retornou a tarefa atualizada.');
       } else {
         Object.assign(updatedTask, savedTask);
-        broadcastTaskMutation('updated', updatedTask);
       }
 
       return { updatedTask, error: updateError };
@@ -601,7 +539,6 @@ export const taskService = {
         return { error: noDeleteError, deleted: false };
       }
 
-      broadcastTaskMutation('deleted', taskId);
       return { error: null, deleted: true };
     } catch (err) {
       console.error('[Planejamento] delete task exception', { taskId, err });

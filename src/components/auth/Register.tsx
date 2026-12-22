@@ -179,10 +179,9 @@ export default function Register({ onSwitchToLogin }: RegisterProps) {
               }`}
               {...register('password', {
                 required: 'O campo Senha é obrigatório.',
-                minLength: {
-                  value: 6,
-                  message: 'A senha deve conter no mínimo 6 caracteres.'
-                }
+                validate: (p) =>
+                  (p.length >= 8 && /[a-zA-Z]/.test(p) && /\d/.test(p)) ||
+                  'Use pelo menos 8 caracteres, com letras e números.'
               })}
             />
             {errors.password && (
