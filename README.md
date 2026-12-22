@@ -56,6 +56,7 @@ src/
   components/
     dashboard/             R9Dashboard (menu e abas) e Início
     sales/                 planilha de Vendas, Fechamento Diário, lançar/editar venda
+    base/                  menu Base: Base do dia (useBaseDoDia), Desistências, Atualizar base (upload do Salesforce e backups) e a configuração das bases
     performance/           Desempenho (funil oficial: Inscritos, Mat Fin, Mat Acad)
     ranking/               Ranking semanal/mensal (loadRankingData: metas e vendas do período, todas as páginas; usado também pelo Relatório Semanal)
     admin/                 Gerenciar Equipe, Gerenciar Metas (goalManagement/), Importar Metas (goalImport/), Períodos Acadêmicos, Cursos da Coordenação, Prioridades das Tarefas, Limites e Alertas
@@ -85,6 +86,11 @@ src/
     goalImport*.ts         leitura e gravação das metas do Power BI
     goalWeights.ts         distribuição das metas por peso
     goalProgress.ts, saleCycle.ts   cálculos de metas e do ciclo da venda
+    baseContatos.ts        Base: leitura do relatório Classificados do Salesforce, regras das bases e listas fixas (ligação, parecer, documentos, motivos)
+    baseDefinicoes.ts      Base: bases configuráveis (regras, colunas, botões, listas) e as seis de fábrica
+    baseBackup.ts          Base: monta o .zip de um dia (gravação em baseBackupService.ts)
+    baseDivisao.ts         Base: divisão igual entre os consultores, evitando quem falou com o candidato no último dia
+    baseContatosService.ts Base: leitura e gravação no banco (supabase/base-contatos.sql)
     funnel.ts              funil oficial da página de Desempenho
     priceComparison*.ts    leitura e comparação da planilha da concorrência
     coursePrices*.ts       Consulta de Preços: leitura da planilha TD, valores, texto e link do WhatsApp (sem tela, para o futuro bot)
@@ -135,6 +141,16 @@ scripts/
 - **Vendas:** filtros de período, consultor, produto, modalidade, FDI, turno e "Só as minhas" valem para todas as vendas. Exportar leva tudo o que foi filtrado. Venda nova aparece sem recarregar. Vendas antigas sem algum campo aparecem como "Falta preencher" e o filtro **Cadastros incompletos** lista essas vendas. O site nunca inventa o que falta: venda de Graduação sem modalidade conta na Graduação Total do Ranking, mas em nenhuma BU.
 - **Fechamento Diário:** totais do dia por modalidade, FDI e consultor; "Copiar Fechamento" gera o texto para o WhatsApp. O admin troca o título (`{data}` vira a data) e o rodapé em **Editar textos**; ficam em `app_settings` (`fechamento_diario_textos`).
 - Uma oportunidade só pode ser lançada uma vez. Consultor pode lançar para colega; só o dono da venda ou um admin edita.
+
+### Base de contatos (menu Base)
+Substitui a planilha CLASSIFICADOS do SharePoint. Tabelas em `supabase/base-contatos.sql`.
+- **Atualizar base** (só admin, `/base/atualizar`): suba o relatório "Classificados" do Salesforce (.xlsx). O título, os filtros e as linhas de total do Salesforce são ignorados; a oportunidade com ou sem os zeros da frente é a mesma (fica com 13 dígitos). Escolha o período (padrão: o mais novo em captação que veio no arquivo) e o dia.
+- **Bases** (configuráveis em Configurações → Bases de Contato; padrão e regras em `lib/baseDefinicoes.ts` e `lib/baseContatos.ts`). As seis de fábrica: **BU Pres** = Classificado/Inscrito sem pagamento em Presencial, Semi ou Ao Vivo; **BU Dig** = o mesmo em EAD/Flex; **Boletos a vencer** = Classificado/Inscrito sem pagamento com P1 vencendo de hoje até 7 dias; **Gap de doc** = Matrícula financeira sem documentação; **Enturmação** = Matrícula financeira com documentação; **FDV** = Classificado/Inscrito sem pagamento dos agentes marcados. Boletos e FDV continuam também na BU. Desistentes (no Salesforce ou marcados no hub) não entram em nenhuma.
+- **Configuração das bases** (só admin, `/configuracoes/bases`, gravada em `app_settings.base_definicoes`): criar, duplicar, ordenar, ligar e desligar bases; quem entra (fase, pagamento, documentação, modelo, vencimento da P1, inscrição recente, turno, curso, forma de ingresso, canal, agente), se a base tira o candidato das outras, colunas e ordem, botões de ação, se a divisão evita quem falou no último dia, e as listas de ligação, parecer, documentos e motivos de desistência. "Testar com um relatório" mostra quantos entrariam em cada base sem gravar nada. O id da base sai do nome ao salvar e não muda mais. Depois de salva a configuração, a composição das BUs em `lib/businessUnits.ts` não altera mais estas bases: mude o Modelo aqui.
+- **Backup dos dias**: ao publicar, o hub monta o .zip do último dia de base (uma planilha por base com todas as colunas e uma com todos os contatos) e guarda em `base_backups`. Em Atualizar base → Backups dá para baixar o de qualquer dia ou refazer. Se o backup falhar, a base é publicada mesmo assim e a tela avisa. Ocupa cerca de 0,5 MB por dia; os dados do dia no banco, cerca de 1,7 MB.
+- **Divisão:** em cada base o admin marca os consultores (vem marcado como no último upload). O hub divide o mais igual possível (no máximo 1 de diferença) e entrega cada candidato, de preferência, a quem **não** falou com ele no último dia de base; quando não dá, conta como "repetido" na prévia. Publicar de novo no mesmo dia troca a divisão; os contatos ficam.
+- **Base do dia** (`/base`): por base, "Minha base", toda a equipe, sem consultor ou um consultor. Em cada candidato: Mensagem, Ligação (lista), Parecer (lista) e observação, gravados por consultor e por dia; aviso de quem já falou com ele hoje; etiquetas das outras bases; histórico de todos os dias; checklist de documentos no Gap de doc (fica guardado entre os dias). A lista é uma tabela: arrastar o mouse numa coluna seleciona e copia só ela (ex.: telefones). **Copiar telefones** e **Exportar Excel** levam a lista filtrada inteira (`lib/baseColunas.ts`).
+- **Ação rápida:** **Venda** abre a Nova venda já preenchida (oportunidade, nome, Graduação, modalidade, turno e FDI vindos do Salesforce: o consultor confere); **Promessa** abre a Promessa de Pagamento preenchida; **Desistente** pede o motivo e manda para **Desistências** (`/base/desistencias`). O admin marca "Lancei no Salesforce"; no upload seguinte, quem já aparece como Desistente é confirmado sozinho, e a lançada que o Salesforce ainda não mostra fica em vermelho.
 
 ### Metas
 - **Períodos Acadêmicos** (Configurações → Períodos Acadêmicos, `/configuracoes/periodos`): cadastro único dos ciclos (2026.4, 2027.1...) na tabela `academic_periods` (`supabase/periodos-academicos.sql`). Cada período tem situação (**em captação** ou **encerrado**) e **data limite**. Em captação = entra no filtro de Classificados da Coordenação; o mais antigo em captação é o período padrão de Importar Metas e Gerenciar Metas. A data limite alimenta o "Ritmo nec." da Home, o Pacing do Desempenho e a curva do Relatório Semanal (também dá para editar no Desempenho). Período novo que chega numa importação (Power BI ou Importar Metas) entra sozinho, em captação; falta só a data limite. Período com dados não pode ser excluído, só encerrado. Nenhum período fica escrito no código.

@@ -1,4 +1,4 @@
-﻿# Instala um lembrete diário (popup) em qualquer computador.
+# Instala um lembrete diário (popup) em qualquer computador.
 # Padrão: "Hora de atualizar a base dos coordenadores", todo dia às 12h.
 # Não precisa do projeto nem de administrador: o lembrete fica na conta de quem roda.
 #

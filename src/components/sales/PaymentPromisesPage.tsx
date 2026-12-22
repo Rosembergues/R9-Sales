@@ -317,22 +317,24 @@ export const PaymentPromisesPage: React.FC = () => {
 
 interface PromiseFormModalProps {
   promise: PaymentPromise | null;
+  /** Valores iniciais de uma promessa nova (ex.: ação rápida da Base). */
+  initial?: Partial<PaymentPromiseInput>;
   consultants: Profile[];
   currentUserId: string;
   onClose: () => void;
   onSave: (input: PaymentPromiseInput) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
-const PromiseFormModal: React.FC<PromiseFormModalProps> = ({ promise, consultants, currentUserId, onClose, onSave }) => {
+export const PromiseFormModal: React.FC<PromiseFormModalProps> = ({ promise, initial, consultants, currentUserId, onClose, onSave }) => {
   const today = todayLocalIso();
   const [form, setForm] = useState<PaymentPromiseInput>(() => ({
-    seller_id: promise?.seller_id || currentUserId,
-    opportunity_number: promise?.opportunity_number || '',
-    candidate_name: promise?.candidate_name || '',
-    candidate_phone: promise?.candidate_phone || '',
-    main_product: promise?.main_product || '',
-    promised_date: promise?.promised_date || '',
-    notes: promise?.notes || '',
+    seller_id: promise?.seller_id || initial?.seller_id || currentUserId,
+    opportunity_number: promise?.opportunity_number || initial?.opportunity_number || '',
+    candidate_name: promise?.candidate_name || initial?.candidate_name || '',
+    candidate_phone: promise?.candidate_phone || initial?.candidate_phone || '',
+    main_product: promise?.main_product || initial?.main_product || '',
+    promised_date: promise?.promised_date || initial?.promised_date || '',
+    notes: promise?.notes || initial?.notes || '',
   }));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

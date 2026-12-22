@@ -21,6 +21,45 @@ export async function allRows<T>(page: Page<T>): Promise<T[]> {
   }
 }
 
+/**
+ * Igual a allRows, mas busca ao mesmo tempo as páginas que já se sabe que existem
+ * (`esperado` = quantas linhas a consulta deve ter). Se vier mais do que o esperado,
+ * continua página a página; se vier menos, só sobram páginas vazias.
+ */
+export async function allRowsParalelo<T>(page: Page<T>, esperado: number): Promise<T[]> {
+  const paginas = Math.max(1, Math.ceil((esperado + 1) / PAGE));
+  const partes = await Promise.all(
+    Array.from({ length: paginas }, (_, i) => page(i * PAGE, (i + 1) * PAGE - 1)),
+  );
+  const out: T[] = [];
+  for (const { data, error } of partes) {
+    if (error) throw error;
+    out.push(...(data ?? []));
+  }
+  const ultima = partes[partes.length - 1].data ?? [];
+  if (ultima.length < PAGE) return out;
+  for (let from = paginas * PAGE; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < PAGE) return out;
+  }
+}
+
+/** Faz `tarefas` com no máximo `limite` ao mesmo tempo, mantendo a ordem do resultado. */
+export async function emParalelo<T>(tarefas: (() => Promise<T>)[], limite = 4): Promise<T[]> {
+  const out: T[] = new Array(tarefas.length);
+  let proxima = 0;
+  const trabalhador = async () => {
+    while (proxima < tarefas.length) {
+      const i = proxima++;
+      out[i] = await tarefas[i]();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limite, tarefas.length) }, trabalhador));
+  return out;
+}
+
 /** Busca guardada por alguns minutos: telas que usam os mesmos dados não buscam de novo. */
 export interface CachedLoader<T> {
   load: () => Promise<T>;

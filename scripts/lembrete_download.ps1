@@ -1,4 +1,4 @@
-﻿# Lembrete visual (popup) para baixar e salvar os PDFs do Power BI
+# Lembrete visual (popup) para baixar e salvar os PDFs do Power BI
 # na pasta da importação, antes da importação automática rodar às 13h.
 # A pasta vem de RELATORIOS_BI_PASTA no scripts\.env (mesma do run_daily_import.py).
 $pasta = Join-Path $env:USERPROFILE 'Downloads\RelatoriosBI'

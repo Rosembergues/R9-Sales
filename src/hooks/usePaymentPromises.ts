@@ -42,7 +42,8 @@ export function usePaymentPromises() {
   const replaceRow = (row: PaymentPromise) =>
     setPromises(prev => (prev.some(p => p.id === row.id) ? prev.map(p => (p.id === row.id ? row : p)) : [...prev, row]));
 
-  const save = async (input: PaymentPromiseInput, id?: string): Promise<Result> => {
+  /** Grava (nova ou edição) e devolve a promessa gravada. */
+  const save = async (input: PaymentPromiseInput, id?: string): Promise<{ ok: true; row: PaymentPromise } | { ok: false; error: string }> => {
     const payload = {
       ...input,
       opportunity_number: input.opportunity_number.trim(),
@@ -56,7 +57,7 @@ export function usePaymentPromises() {
     const { data, error: err } = await query;
     if (err || !data) return { ok: false, error: friendly(err, 'Não foi possível salvar a promessa.') };
     replaceRow(data as PaymentPromise);
-    return { ok: true };
+    return { ok: true, row: data as PaymentPromise };
   };
 
   const setStatus = async (id: string, status: PromiseStatus, saleId?: string): Promise<Result> => {

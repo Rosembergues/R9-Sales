@@ -28,12 +28,16 @@ import { FDI_LABEL, PARCELA_OPTIONS, fdiOptionsFor, modalitiesFor, shiftsFor } f
 import { isoToBr, todayLocalIso } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
 
-/** Dados que já vêm preenchidos (ex.: conversão de uma Promessa de Pagamento). */
+/** Dados que já vêm preenchidos (ex.: conversão de uma Promessa de Pagamento, ação rápida da Base). */
 export interface NewSalePrefill {
   sellerId?: string;
   opportunityNumber?: string;
   candidateName?: string;
   notes?: string;
+  /** Vindos do relatório do Salesforce (Base): o consultor confere antes de salvar. */
+  fdi?: ProductChannelFDI | '';
+  modality?: ModalityType | '';
+  shift?: ShiftType | '';
 }
 
 interface NewSaleModalProps {
@@ -70,9 +74,9 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
   const [opportunityNumber, setOpportunityNumber] = useState(prefill?.opportunityNumber || '');
   const [candidateName, setCandidateName] = useState(prefill?.candidateName || '');
   const [saleDateIso, setSaleDateIso] = useState(getTodayDateStr());
-  const [fdiChannel, setFdiChannel] = useState<ProductChannelFDI | ''>('');
-  const [modality, setModality] = useState<ModalityType | ''>('');
-  const [shift, setShift] = useState<ShiftType | ''>('');
+  const [fdiChannel, setFdiChannel] = useState<ProductChannelFDI | ''>(prefill?.fdi || '');
+  const [modality, setModality] = useState<ModalityType | ''>(prefill?.modality || '');
+  const [shift, setShift] = useState<ShiftType | ''>(prefill?.shift || '');
 
   const [parcelaLeve, setParcelaLeve] = useState<ParcelaLeveOption | ''>('');
   const [hasBolsaConvenio, setHasBolsaConvenio] = useState<boolean | null>(null);
@@ -132,9 +136,9 @@ export const NewSaleModal: React.FC<NewSaleModalProps> = ({
     setOpportunityNumber(prefill?.opportunityNumber || '');
     setCandidateName(prefill?.candidateName || '');
     setSaleDateIso(getTodayDateStr());
-    setFdiChannel('');
-    setModality('');
-    setShift('');
+    setFdiChannel(prefill?.fdi || '');
+    setModality(prefill?.modality || '');
+    setShift(prefill?.shift || '');
     setParcelaLeve('');
     setHasBolsaConvenio(null);
     setMissing(new Set());

@@ -2,7 +2,7 @@ import type { PlannerSection as SecaoDoPlanejamento } from '../../planner/compon
 import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useSales } from '../../context/SalesContext';
-import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator, CalendarRange, GraduationCap, Flag, Gauge, Settings, CalendarClock } from 'lucide-react';
+import { ChevronLeft, Shield, User, LogOut, PanelLeft, Plus, TrendingUp, Users, Tag, BarChart3, FileSpreadsheet, CalendarCheck, Trophy, Target, ClipboardList, ChevronDown, CalendarDays, CheckSquare, MessageSquareText, Scale, ListChecks, Wrench, Sparkles, Presentation, FolderArchive, FileChartColumn, Calculator, CalendarRange, GraduationCap, Flag, Gauge, Settings, CalendarClock, PhoneCall, Upload, UserX } from 'lucide-react';
 import { HomeDashboard } from './HomeDashboard';
 import { getTodayBrDate, getSaleDateBr } from '../../lib/salesMapper';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -14,6 +14,7 @@ const PerformancePage = lazy(() => import('../performance/PerformancePage').then
 const GoalManagementPage = lazy(() => import('../admin/GoalManagementPage').then(m => ({ default: m.GoalManagementPage })));
 const GoalImportPage = lazy(() => import('../admin/GoalImportPage').then(m => ({ default: m.GoalImportPage })));
 const CoordenacaoCursosPage = lazy(() => import('../admin/CoordenacaoCursosPage').then(m => ({ default: m.CoordenacaoCursosPage })));
+const ConfigBasesPage = lazy(() => import('../base/ConfigBasesPage').then(m => ({ default: m.ConfigBasesPage })));
 const LimitesPage = lazy(() => import('../admin/LimitesPage').then(m => ({ default: m.LimitesPage })));
 const PrioridadesTarefasPage = lazy(() => import('../admin/PrioridadesTarefasPage').then(m => ({ default: m.PrioridadesTarefasPage })));
 const AcademicPeriodsPage = lazy(() => import('../admin/AcademicPeriodsPage').then(m => ({ default: m.AcademicPeriodsPage })));
@@ -29,6 +30,9 @@ const BomDiaGeneratorPage = lazy(() => import('../tools/BomDiaGeneratorPage').th
 const DesempenhoCursosPage = lazy(() => import('../tools/coordenacao/DesempenhoCursosPage').then(m => ({ default: m.DesempenhoCursosPage })));
 const NewSaleModal = lazy(() => import('../sales/NewSaleModal').then(m => ({ default: m.NewSaleModal })));
 const CoursePriceLookupPage = lazy(() => import('../prices/consulta/CoursePriceLookupPage').then(m => ({ default: m.CoursePriceLookupPage })));
+const BaseDoDiaPage = lazy(() => import('../base/BaseDoDiaPage').then(m => ({ default: m.BaseDoDiaPage })));
+const DesistenciasPage = lazy(() => import('../base/DesistenciasPage').then(m => ({ default: m.DesistenciasPage })));
+const AtualizarBasePage = lazy(() => import('../base/AtualizarBasePage').then(m => ({ default: m.AtualizarBasePage })));
 const PlanilhasPorCursoPage = lazy(() => import('../tools/coordenacao/PlanilhasPorCursoPage').then(m => ({ default: m.PlanilhasPorCursoPage })));
 
 const TabLoading = () => (
@@ -44,6 +48,9 @@ type DashboardTab =
   | 'canvas'
   | 'fechamento_diario'
   | 'promessas_pagamento'
+  | 'base'
+  | 'base_desistencias'
+  | 'base_atualizar'
   | 'resumo'
   | 'rank_semanal'
   | 'planner'
@@ -61,6 +68,7 @@ type DashboardTab =
   | 'periodos'
   | 'coordenacao_cursos'
   | 'prioridades_tarefas'
+  | 'bases_config'
   | 'limites';
 
 /** Seções do Planejamento que têm endereço próprio (o Balanço é a aba planner_summary). */
@@ -73,6 +81,9 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
     '/vendas': { tab: 'canvas', plannerSection: 'calendar' },
     '/vendas/fechamento-diario': { tab: 'fechamento_diario', plannerSection: 'calendar' },
     '/vendas/promessas-pagamento': { tab: 'promessas_pagamento', plannerSection: 'calendar' },
+    '/base': { tab: 'base', plannerSection: 'calendar' },
+    '/base/desistencias': { tab: 'base_desistencias', plannerSection: 'calendar' },
+    '/base/atualizar': { tab: 'base_atualizar', plannerSection: 'calendar' },
     '/rotina/calendario': { tab: 'planner', plannerSection: 'calendar' },
     '/rotina/fila': { tab: 'planner', plannerSection: 'queue' },
     '/rotina/minhas-tarefas': { tab: 'planner', plannerSection: 'my_tasks' },
@@ -94,6 +105,7 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
     '/configuracoes/periodos': { tab: 'periodos', plannerSection: 'calendar' },
     '/configuracoes/cursos-coordenacao': { tab: 'coordenacao_cursos', plannerSection: 'calendar' },
     '/configuracoes/prioridades-tarefas': { tab: 'prioridades_tarefas', plannerSection: 'calendar' },
+    '/configuracoes/bases': { tab: 'bases_config', plannerSection: 'calendar' },
     '/configuracoes/limites': { tab: 'limites', plannerSection: 'calendar' },
     '/configuracoes/tags': { tab: 'planner', plannerSection: 'tags' },
     // Endereços antigos (antes da seção Configurações) continuam abrindo a tela.
@@ -107,11 +119,13 @@ const readDashboardRoute = (pathname = window.location.pathname): { tab: Dashboa
 };
 
 /** Telas da seção Configurações (só admin). Gerenciar Tags também fica lá (planner + tags). */
-const CONFIG_TABS: DashboardTab[] = ['equipe', 'periodos', 'coordenacao_cursos', 'prioridades_tarefas', 'limites'];
+const CONFIG_TABS: DashboardTab[] = ['equipe', 'periodos', 'coordenacao_cursos', 'prioridades_tarefas', 'bases_config', 'limites'];
 const isConfigScreen = (tab: DashboardTab, plannerSection: PlannerSection) =>
   CONFIG_TABS.includes(tab) || (tab === 'planner' && plannerSection === 'tags');
 /** Telas da seção Gestão de Metas (só admin). */
 const GESTAO_TABS: DashboardTab[] = ['metas', 'metas_importacao'];
+/** Telas do menu Base (Atualizar base é só admin). */
+const BASE_TABS: DashboardTab[] = ['base', 'base_desistencias', 'base_atualizar'];
 
 const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
   if (tab === 'planner_summary') return '/rotina/balanco';
@@ -129,6 +143,9 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
     canvas: '/vendas',
     fechamento_diario: '/vendas/fechamento-diario',
     promessas_pagamento: '/vendas/promessas-pagamento',
+    base: '/base',
+    base_desistencias: '/base/desistencias',
+    base_atualizar: '/base/atualizar',
     resumo: '/resultados/desempenho',
     rank_semanal: '/resultados/ranking',
     comparador_precos: '/ferramentas/comparador-precos',
@@ -144,6 +161,7 @@ const dashboardPath = (tab: DashboardTab, plannerSection: PlannerSection) => {
     periodos: '/configuracoes/periodos',
     coordenacao_cursos: '/configuracoes/cursos-coordenacao',
     prioridades_tarefas: '/configuracoes/prioridades-tarefas',
+    bases_config: '/configuracoes/bases',
     limites: '/configuracoes/limites',
   };
   return paths[tab];
@@ -169,6 +187,7 @@ export const R9Dashboard: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => isPhoneWidth());
   const [isPlannerMenuOpen, setIsPlannerMenuOpen] = useState(() => readDashboardRoute().tab === 'planner' || readDashboardRoute().tab === 'planner_summary');
   const [isSalesMenuOpen, setIsSalesMenuOpen] = useState(() => window.location.pathname.startsWith('/vendas/'));
+  const [isBaseMenuOpen, setIsBaseMenuOpen] = useState(() => BASE_TABS.includes(readDashboardRoute().tab));
   const [isPerformanceMenuOpen, setIsPerformanceMenuOpen] = useState(() => window.location.pathname.startsWith('/resultados/'));
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(() => GESTAO_TABS.includes(readDashboardRoute().tab));
   const [isConfigMenuOpen, setIsConfigMenuOpen] = useState(() => isConfigScreen(readDashboardRoute().tab, readDashboardRoute().plannerSection));
@@ -198,6 +217,7 @@ export const R9Dashboard: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'canvas' || activeTab === 'fechamento_diario' || activeTab === 'promessas_pagamento') setIsSalesMenuOpen(true);
     if (activeTab === 'planner' || activeTab === 'planner_summary') setIsPlannerMenuOpen(true);
+    if (BASE_TABS.includes(activeTab)) setIsBaseMenuOpen(true);
     if (activeTab === 'resumo' || activeTab === 'rank_semanal') setIsPerformanceMenuOpen(true);
     if (activeTab.startsWith('ferramentas_') || activeTab === 'comparador_precos' || activeTab === 'mensagens') setIsToolsMenuOpen(true);
     if (isAdminView && GESTAO_TABS.includes(activeTab)) setIsAdminMenuOpen(true);
@@ -216,7 +236,7 @@ export const R9Dashboard: React.FC = () => {
 
   // Proteção: quem não é admin (ou está no modo consultor) não vê o Gerenciar Equipe
   useEffect(() => {
-    if (!isAdminView && (GESTAO_TABS.includes(activeTab) || isConfigScreen(activeTab, plannerSection))) {
+    if (!isAdminView && (GESTAO_TABS.includes(activeTab) || activeTab === 'base_atualizar' || isConfigScreen(activeTab, plannerSection))) {
       setActiveTab('home');
       setPlannerSection('calendar');
     }
@@ -365,6 +385,7 @@ export const R9Dashboard: React.FC = () => {
             {isSidebarCollapsed && (
               <div className="space-y-1 pt-2">
                 <button onClick={() => setActiveTab('canvas')} title="Vendas" aria-label="Vendas" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><FileSpreadsheet className="w-4 h-4" /></button>
+                <button onClick={() => setActiveTab('base')} title="Base do dia" aria-label="Base do dia" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${BASE_TABS.includes(activeTab) ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><PhoneCall className="w-4 h-4" /></button>
                 <button onClick={() => openPlannerSection('calendar')} title="Minha Rotina" aria-label="Minha Rotina" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><ClipboardList className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('resumo')} title="Resultados" aria-label="Resultados" className="w-full h-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"><TrendingUp className="w-4 h-4" /></button>
                 <button onClick={() => setActiveTab('ferramentas_consulta_precos')} title="Consulta de Preços" aria-label="Consulta de Preços" className={`w-full h-10 flex items-center justify-center rounded-xl cursor-pointer ${activeTab === 'ferramentas_consulta_precos' ? 'bg-blue-500 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}><Calculator className="w-4 h-4" /></button>
@@ -442,6 +463,41 @@ export const R9Dashboard: React.FC = () => {
                   </div>
                 </button>
 
+                </div>}
+              </div>
+            )}
+
+            {/* Base de contatos */}
+            {!isSidebarCollapsed && (
+              <div className="space-y-1 pt-2">
+                <button
+                  id="nav-base-section"
+                  onClick={() => setIsBaseMenuOpen((open) => !open)}
+                  aria-expanded={isBaseMenuOpen}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                    BASE_TABS.includes(activeTab)
+                      ? 'bg-blue-500/15 text-blue-200 font-semibold'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <PhoneCall className="w-3.5 h-3.5 text-blue-300" />
+                    <span>Base</span>
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isBaseMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {isBaseMenuOpen && <div className="ml-3 pl-2 border-l border-slate-700/80 space-y-1 py-1">
+                  <button id="nav-base-dia" onClick={() => setActiveTab('base')} className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'base' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
+                    <PhoneCall className="w-3.5 h-3.5 text-emerald-400" /><span>Base do dia</span>
+                  </button>
+                  <button id="nav-base-desistencias" onClick={() => setActiveTab('base_desistencias')} className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'base_desistencias' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
+                    <UserX className="w-3.5 h-3.5 text-rose-300" /><span>Desistências</span>
+                  </button>
+                  {isAdminView && (
+                    <button id="nav-base-atualizar" onClick={() => setActiveTab('base_atualizar')} className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'base_atualizar' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
+                      <Upload className="w-3.5 h-3.5 text-amber-300" /><span>Atualizar base</span>
+                    </button>
+                  )}
                 </div>}
               </div>
             )}
@@ -748,6 +804,15 @@ export const R9Dashboard: React.FC = () => {
                 </button>
 
                 <button
+                  id="nav-bases-contato"
+                  onClick={() => setActiveTab('bases_config')}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'bases_config' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                >
+                  <PhoneCall className="w-3.5 h-3.5 text-emerald-300" />
+                  <span className="whitespace-nowrap">Bases de Contato</span>
+                </button>
+
+                <button
                   id="nav-limites"
                   onClick={() => setActiveTab('limites')}
                   className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${activeTab === 'limites' ? 'bg-blue-500/15 text-blue-200 font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
@@ -888,6 +953,10 @@ export const R9Dashboard: React.FC = () => {
 
             {activeTab === 'promessas_pagamento' && <PaymentPromisesPage />}
 
+            {activeTab === 'base' && <BaseDoDiaPage />}
+            {activeTab === 'base_desistencias' && <DesistenciasPage canManage={isAdminView} />}
+            {activeTab === 'base_atualizar' && isAdminView && <AtualizarBasePage onAbrirBase={() => setActiveTab('base')} onConfigurar={() => setActiveTab('bases_config')} />}
+
             {activeTab === 'rank_semanal' && (
               <div className="space-y-6 animate-in fade-in duration-200">
                 <LiveTeamLeaderboard period="semanal" />
@@ -929,6 +998,8 @@ export const R9Dashboard: React.FC = () => {
                 )}
               </div>
             )}
+
+            {activeTab === 'bases_config' && isAdminView && <ConfigBasesPage />}
 
             {activeTab === 'limites' && (
               <div className="animate-in fade-in duration-200">
